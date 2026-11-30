@@ -2,14 +2,16 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, Check, Copy, FileText, History, Pencil, Printer } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Briefcase, Check, Copy, FileText, History, Pencil, Printer } from 'lucide-react';
 import { toast } from 'sonner';
-import type { Profile, VersionBlockDetail, VersionSummary } from '@monolenz/types/entities';
+import type { Application, Profile, VersionBlockDetail, VersionSummary } from '@monolenz/types/entities';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
 import { Button } from '@/components/ui/button';
 import { useApiClient } from '@/lib/hooks/useApiClient';
 import { createProfileApi } from '@/lib/api/profile';
 import { createProfileBlocksApi } from '@/lib/api/profile-blocks';
+import { createApplicationApi } from '@/lib/api/applications';
+import { OPEN_STATUSES, STATUS_LABELS, followUpTone, formatDay } from '@/app/components/applications/statuses';
 import { cn } from '@/lib/utils';
 import { formatRelative } from '@/app/components/profile/block-display';
 import { OnboardingWizard } from '@/app/components/onboarding/OnboardingWizard';
@@ -29,11 +31,13 @@ export default function DashboardPage() {
   const client = useApiClient();
   const profileApi = useMemo(() => createProfileApi(client), [client]);
   const blocksApi = useMemo(() => createProfileBlocksApi(client), [client]);
+  const applicationApi = useMemo(() => createApplicationApi(client), [client]);
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [blocks, setBlocks] = useState<VersionBlockDetail[]>([]);
   const [versions, setVersions] = useState<VersionSummary[]>([]);
   const [totalVersions, setTotalVersions] = useState(0);
+  const [applications, setApplications] = useState<Application[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [copied, setCopied] = useState(false);
 
@@ -45,14 +49,16 @@ export default function DashboardPage() {
         if (cancelled) return;
         setProfile(p);
         if (p) {
-          const [latest, history] = await Promise.all([
-            profileApi.getLatestVersion('me'),
+          const [latest, history, pipeline] = await Promise.all([
+            profileApi.getLatestVersion('me').catch(() => null),
             blocksApi.listMyVersions(1, 4).catch(() => null),
+            applicationApi.list().catch(() => []),
           ]);
           if (cancelled) return;
           setBlocks(latest?.blocks ?? []);
           setVersions(history?.versions ?? []);
           setTotalVersions(history?.total ?? 0);
+          setApplications(pipeline);
         }
       } catch (err) {
         console.error('Failed to load dashboard:', err);
@@ -63,7 +69,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [profileApi, blocksApi]);
+  }, [profileApi, blocksApi, applicationApi]);
 
   const counts = useMemo(() => {
     const byType = new Map<string, number>();
@@ -272,8 +278,79 @@ export default function DashboardPage() {
             </div>
           </section>
         </div>
+
+        <Pipeline applications={applications} />
       </div>
     </div>
+  );
+}
+
+function Pipeline({ applications }: { applications: Application[] }) {
+  const open = applications.filter((item) => OPEN_STATUSES.includes(item.status));
+  const counts = OPEN_STATUSES.map((status) => ({
+    status,
+    count: open.filter((item) => item.status === status).length,
+  }));
+  const followUps = open
+    .filter((item) => item.follow_up_on)
+    .sort((a, b) => (a.follow_up_on ?? '').localeCompare(b.follow_up_on ?? ''))
+    .slice(0, 3);
+
+  return (
+    <section className='rounded-xl border bg-card'>
+      <div className='flex items-center justify-between gap-3 px-5 md:px-6 pt-5'>
+        <div>
+          <h2 className='text-sm font-semibold'>Pipeline</h2>
+          <p className='text-[13px] text-muted-foreground'>
+            {open.length === 0 ? 'No open applications' : `${open.length} open ${open.length === 1 ? 'role' : 'roles'}`}
+          </p>
+        </div>
+        <Button variant='outline' size='sm' asChild>
+          <Link href='/dashboard/applications'>
+            <Briefcase className='size-3.5' /> Applications
+          </Link>
+        </Button>
+      </div>
+      <dl className='mt-4 grid grid-cols-2 sm:grid-cols-4 border-t divide-x divide-y sm:divide-y-0'>
+        {counts.map((item) => (
+          <div key={item.status} className='px-5 md:px-6 py-3.5'>
+            <dt className='text-[12px] text-muted-foreground'>{STATUS_LABELS[item.status]}</dt>
+            <dd className='text-xl font-semibold tabular-nums tracking-tight'>{item.count}</dd>
+          </div>
+        ))}
+      </dl>
+      {followUps.length > 0 && (
+        <ul className='border-t px-3 py-2'>
+          {followUps.map((item) => {
+            const tone = followUpTone(item.follow_up_on, item.status);
+            return (
+              <li key={item.id}>
+                <Link
+                  href='/dashboard/applications'
+                  className='flex items-center justify-between gap-3 rounded-lg px-2 py-2 hover:bg-secondary'
+                >
+                  <span className='min-w-0'>
+                    <span className='block truncate text-[13px] font-medium'>
+                      {item.role} · {item.company}
+                    </span>
+                    <span className='block text-[12px] text-muted-foreground'>{STATUS_LABELS[item.status]}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      'shrink-0 text-[12px]',
+                      tone === 'overdue' ? 'text-danger font-medium' : 'text-muted-foreground'
+                    )}
+                  >
+                    {tone === 'overdue' ? 'Overdue' : tone === 'today' ? 'Today' : 'Follow up'}{' '}
+                    {item.follow_up_on ? formatDay(item.follow_up_on) : ''}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

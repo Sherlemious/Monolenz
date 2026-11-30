@@ -52,4 +52,8 @@ export const authSchemas = {
       message: "Passwords don't match",
       path: ['confirmPassword'],
     }),
+
+  deleteAccount: z.object({
+    password: z.string().min(1, 'Password is required'),
+  }),
 };

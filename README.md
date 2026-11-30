@@ -6,17 +6,20 @@ Monolenz is an open-source profile builder: create a structured professional pro
 
 ## What works today
 
-- Email signup, login, and password reset (JWT sessions stored in Neon)
+- Email signup, login, password reset, signed-in password change, and account deletion (JWT sessions stored in Neon)
 - Username onboarding and profile info (bio, links, picture URL, themes)
 - Content editor for 8 types: work, education, skills, projects, certifications, languages, volunteer, awards
 - Immutable versioned saves (edits create a new snapshot; blocks are deduplicated by content hash)
 - Public page at `/{username}` with copy-link and Print / Save as PDF
 - Named resume variants with Professional and Jake templates, plus server-side PDF export
+- AI resume tailoring when `AI_API_KEY` is set: propose a job-specific version, review it, then save it
+- Job application tracking, linked to the resume you sent, with follow-up dates
 - Per-entry public/hidden visibility
+- Full version history, including preview and restore
 
 ## Roadmap (not shipped)
 
-ATS-tailored AI, application tracking, OAuth, billing, and a full version-history UI.
+OAuth, billing, multiple public pages, and custom domains.
 
 ## Tech Stack
 

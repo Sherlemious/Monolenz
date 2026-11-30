@@ -1,4 +1,4 @@
-import { PenLine, Globe, Printer } from 'lucide-react';
+import { PenLine, Globe, FileText, Briefcase } from 'lucide-react';
 import { SectionHeading } from './SectionHeading';
 
 const steps = [
@@ -16,9 +16,15 @@ const steps = [
   },
   {
     n: '03',
-    icon: Printer,
-    title: 'Print on demand',
-    body: 'Need a resume? Open your public page and save it as a PDF. No second document to keep in sync.',
+    icon: FileText,
+    title: 'Export a resume',
+    body: 'Pick the entries that belong on this version, choose a template, and download a PDF that stays tied to your profile.',
+  },
+  {
+    n: '04',
+    icon: Briefcase,
+    title: 'Track where it went',
+    body: 'Log each role, the resume you sent, and the date you need to follow up. Drag a card when the status changes.',
   },
 ];
 
@@ -36,7 +42,7 @@ export default function HowItWorks() {
           description='No more hunting for the latest resume, or updating the same job in four different places.'
         />
 
-        <ol className='mt-14 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-3'>
+        <ol className='mt-14 grid gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-2 xl:grid-cols-4'>
           {steps.map((s) => (
             <li key={s.n} className='relative bg-surface p-6 sm:p-8'>
               <div className='flex items-center justify-between'>

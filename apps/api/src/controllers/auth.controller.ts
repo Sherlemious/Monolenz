@@ -1,5 +1,7 @@
 import { Request, Response } from 'express';
+import { ZodError } from 'zod';
 import { HTTP_STATUS_CODES } from '@monolenz/types';
+import { authSchemas } from '@monolenz/types/validation';
 import * as authService from '../services/domain/auth.service';
 import { AuthError } from '../services/domain/auth.service';
 import { Logger } from '../utils/logger';
@@ -66,6 +68,53 @@ export async function forgotPassword(req: Request, res: Response) {
       data: result,
     });
   } catch (error) {
+    return handleAuthError(res, error);
+  }
+}
+
+export async function changePassword(req: Request, res: Response) {
+  try {
+    if (!req.userId) {
+      return res.status(HTTP_STATUS_CODES.UNAUTHORIZED).json({
+        success: false,
+        message: 'Authentication required',
+      });
+    }
+    const body = authSchemas.changePassword.parse(req.body ?? {});
+    await authService.changePassword(req.userId, body.currentPassword, body.newPassword);
+    return res.status(HTTP_STATUS_CODES.OK).json({ success: true, message: 'Password updated' });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      const message = error.issues[0]?.message ?? 'Check the password and try again';
+      return res.status(HTTP_STATUS_CODES.UNPROCESSABLE_ENTITY).json({
+        success: false,
+        message,
+        errors: error.issues.map((issue) => ({ field: issue.path.join('.') || 'password', message: issue.message })),
+      });
+    }
+    return handleAuthError(res, error);
+  }
+}
+
+export async function deleteAccount(req: Request, res: Response) {
+  try {
+    if (!req.userId) {
+      return res.status(HTTP_STATUS_CODES.UNAUTHORIZED).json({
+        success: false,
+        message: 'Authentication required',
+      });
+    }
+    const body = authSchemas.deleteAccount.parse(req.body ?? {});
+    await authService.deleteAccount(req.userId, body.password);
+    return res.status(HTTP_STATUS_CODES.OK).json({ success: true, message: 'Account deleted' });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      const message = error.issues[0]?.message ?? 'Password is required';
+      return res.status(HTTP_STATUS_CODES.UNPROCESSABLE_ENTITY).json({
+        success: false,
+        message,
+      });
+    }
     return handleAuthError(res, error);
   }
 }

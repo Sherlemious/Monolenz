@@ -5,6 +5,8 @@ import {
   ProfileService,
   ResumeRepository,
   ResumeService,
+  ApplicationRepository,
+  ApplicationService,
   BlocksRepository,
   VersionsRepository,
   VersionBlocksRepository,
@@ -14,6 +16,7 @@ let profileRepository: ProfileRepository | undefined;
 let profileService: ProfileService | undefined;
 let blockService: ProfileBlockService | undefined;
 let resumeService: ResumeService | undefined;
+let applicationService: ApplicationService | undefined;
 let versionsRepository: VersionsRepository | undefined;
 let versionBlocksRepository: VersionBlocksRepository | undefined;
 
@@ -54,4 +57,11 @@ export function getResumeService() {
     );
   }
   return resumeService;
+}
+
+export function getApplicationService() {
+  if (!applicationService) {
+    applicationService = new ApplicationService(new ApplicationRepository(prisma));
+  }
+  return applicationService;
 }

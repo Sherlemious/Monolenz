@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Reorder } from 'framer-motion';
-import { ArrowLeft, Download, GripVertical, Save } from 'lucide-react';
+import { ArrowLeft, Briefcase, Download, GripVertical, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ResumeDetail, ResumeHeader, ResumeTemplateId, VersionBlockDetail } from '@monolenz/types/entities';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
@@ -171,6 +171,12 @@ export default function ResumeComposerPage() {
             <Button variant='outline' onClick={handleSave} disabled={saving}>
               <Save className='size-4' />
               {saving ? 'Saving…' : 'Save'}
+            </Button>
+            <Button variant='outline' size='sm' asChild>
+              <Link href={`/dashboard/applications?resume=${resume.id}`}>
+                <Briefcase className='size-4' />
+                Track application
+              </Link>
             </Button>
             <TailorResumeDialog
               resumeId={resume.id}

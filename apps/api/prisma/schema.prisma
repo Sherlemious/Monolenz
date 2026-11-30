@@ -74,6 +74,7 @@ model profiles {
   profile_links       profile_links[]
   versions            versions[]
   resumes             resumes[]
+  applications        applications[]
 }
 
 model link_platforms {
@@ -151,6 +152,7 @@ model resumes {
   profiles          profiles        @relation(fields: [profile_id], references: [id], onDelete: Cascade)
   versions          versions?       @relation(fields: [source_version_id], references: [id], onDelete: SetNull)
   resume_blocks     resume_blocks[]
+  applications      applications[]
 
   @@index([profile_id, created_at], map: "idx_resumes_profile")
 }
@@ -269,4 +271,25 @@ model block_work_experiences {
   achievements     String[]
   technologies     String[]
   blocks           blocks    @relation(fields: [block_id], references: [id], onDelete: Cascade)
+}
+
+model applications {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id   String    @db.Uuid
+  company      String    @db.VarChar(255)
+  role         String    @db.VarChar(255)
+  status       String    @default("saved") @db.VarChar(32)
+  job_url      String?   @db.VarChar(500)
+  location     String?   @db.VarChar(255)
+  resume_id    String?   @db.Uuid
+  applied_on   DateTime? @db.Date
+  follow_up_on DateTime? @db.Date
+  notes        String?
+  created_at   DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime? @default(now()) @db.Timestamptz(6)
+  profiles     profiles  @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  resume       resumes?  @relation(fields: [resume_id], references: [id], onDelete: SetNull)
+
+  @@index([profile_id, status], map: "idx_applications_profile_status")
+  @@index([profile_id, follow_up_on], map: "idx_applications_profile_follow_up")
 }

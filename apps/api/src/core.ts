@@ -7,6 +7,8 @@ export { ProfileRepository } from './repositories/profile/profile';
 export { ProfileBlockService } from './services/domain/profile-block.service';
 export { ResumeService } from './services/domain/resume.service';
 export { ResumeRepository } from './repositories/profile/resume.repository';
+export { ApplicationService } from './services/domain/application.service';
+export { ApplicationRepository } from './repositories/profile/application.repository';
 export { BlocksRepository } from './repositories/blocks/blocks.repository';
 export { VersionsRepository } from './repositories/profile/versions.repository';
 export { VersionBlocksRepository } from './repositories/profile/version-blocks.repository';

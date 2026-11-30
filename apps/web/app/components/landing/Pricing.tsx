@@ -9,16 +9,11 @@ const featuresFree = [
   'Hide entries from your public page',
   'Five public page themes',
   'Named resume variants and PDF export',
+  'Job application tracking',
   'Full version history of your saves',
 ];
 
-const featuresPro = [
-  'Everything in Free',
-  'AI resume tailoring',
-  'Application tracking',
-  'Multiple public pages',
-  'Custom domain',
-];
+const featuresPro = ['Everything in Free', 'Multiple public pages', 'Custom domain'];
 
 export default function PricingSection() {
   return (

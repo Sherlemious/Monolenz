@@ -174,8 +174,8 @@ export default function FeaturesSection() {
           <Tile
             className='md:col-span-2'
             icon={FileText}
-            title='Resume, without the file'
-            body='Your public page is print-optimised. Save as PDF from any browser in seconds.'
+            title='Resumes you can track'
+            body='Compose a named resume, download the PDF, then log the roles you sent it to.'
           >
             <div className='mx-auto w-28 rotate-[-3deg] rounded-md border border-border bg-bg-raised p-3 shadow-[var(--shadow-2)] transition-transform group-hover:rotate-0'>
               <div className='h-1.5 w-2/3 rounded-full bg-foreground/80' />

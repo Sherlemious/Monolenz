@@ -10,6 +10,7 @@ export * from './auth-schemas';
 export * from './profile-block-schemas';
 export * from './block-schemas';
 export * from './resume-schemas';
+export * from './application-schemas';
 
 // Type helpers for extracting types from schemas
 export type ProfileCreateData = z.infer<typeof profileSchemas.create>;
@@ -19,3 +20,4 @@ export type ProfileLinkCreateData = z.infer<typeof profileLinkSchemas.create>;
 export type ProfileLinkResponse = z.infer<typeof profileLinkSchemas.response>;
 export { profileBlockSchemas };
 export { resumeSchemas } from './resume-schemas';
+export { applicationSchemas } from './application-schemas';

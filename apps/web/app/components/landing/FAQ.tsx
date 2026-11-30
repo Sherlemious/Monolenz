@@ -8,7 +8,7 @@ const faqs = [
   },
   {
     q: 'How do I get a resume out of it?',
-    a: 'Open your public page and use your browser’s Print → Save as PDF. The page is styled for print, so there’s no separate resume file to maintain.',
+    a: 'Compose a named resume from your profile, pick a template, and download a PDF. You can also print your public page. When you send one, log the role under Applications so the follow-up stays next to the resume.',
   },
   {
     q: 'Can I keep some things private?',
@@ -20,7 +20,7 @@ const faqs = [
   },
   {
     q: 'Is it really free?',
-    a: 'Everything you can use today is free. Pro features like ATS-tailored resumes and custom domains are planned and not billed yet.',
+    a: 'The profile, public page, resumes, history, and application tracker are free. Custom domains and extra public pages are planned and not billed yet. Resume tailoring runs when an AI key is configured for the deployment.',
   },
 ];
 

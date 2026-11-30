@@ -10,8 +10,10 @@ import {
   Pencil,
   History,
   FileText,
+  Briefcase,
   LogOut,
   Menu,
+  Settings,
   ChevronsUpDown,
   Sun,
   Moon,
@@ -38,6 +40,7 @@ const NAV_ITEMS = [
   { href: '/dashboard/profile/edit', label: 'Editor', icon: Pencil },
   { href: '/dashboard/profile/history', label: 'History', icon: History },
   { href: '/dashboard/resumes', label: 'Resumes', icon: FileText },
+  { href: '/dashboard/applications', label: 'Applications', icon: Briefcase },
 ];
 
 interface UserInfo {
@@ -166,6 +169,12 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align='start' side='top' className='w-[var(--radix-dropdown-menu-trigger-width)]'>
+            <DropdownMenuItem asChild>
+              <Link href='/dashboard/settings' onClick={onNavigate}>
+                <Settings className='size-4' />
+                Account
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
               {resolvedTheme === 'dark' ? <Sun className='size-4' /> : <Moon className='size-4' />}
               {resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}

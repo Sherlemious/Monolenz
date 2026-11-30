@@ -94,6 +94,35 @@ export async function requestPasswordReset(email: string, siteUrl: string) {
   };
 }
 
+export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
+  if (newPassword.length < 8) throw new AuthError('Password must be at least 8 characters');
+  if (currentPassword === newPassword) throw new AuthError('Choose a password you have not used before');
+
+  const user = await prisma.users.findUnique({ where: { id: userId } });
+  if (!user) throw new AuthError('Account not found', 404);
+
+  const ok = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!ok) throw new AuthError('Current password is incorrect', 400);
+
+  await prisma.$transaction([
+    prisma.users.update({
+      where: { id: userId },
+      data: { password_hash: await bcrypt.hash(newPassword, 12), updated_at: new Date() },
+    }),
+    prisma.auth_tokens.deleteMany({ where: { user_id: userId } }),
+  ]);
+}
+
+export async function deleteAccount(userId: string, password: string) {
+  const user = await prisma.users.findUnique({ where: { id: userId } });
+  if (!user) throw new AuthError('Account not found', 404);
+
+  const ok = await bcrypt.compare(password, user.password_hash);
+  if (!ok) throw new AuthError('Password is incorrect', 400);
+
+  await prisma.users.delete({ where: { id: userId } });
+}
+
 export async function resetPassword(rawToken: string, password: string) {
   if (password.length < 8) throw new AuthError('Password must be at least 8 characters');
   const tokenHash = hashToken(rawToken);

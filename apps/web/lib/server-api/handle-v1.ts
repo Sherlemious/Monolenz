@@ -1,5 +1,5 @@
 import { HTTP_STATUS_CODES } from '@monolenz/types/api';
-import { profileSchemas, usernameSchema } from '@monolenz/types/validation';
+import { authSchemas, profileSchemas, usernameSchema } from '@monolenz/types/validation';
 import {
   batchVersionUpdateSchema,
   listBlocksQuerySchema,
@@ -12,11 +12,16 @@ import {
   resumeTailorSchema,
   resumeUpdateSchema,
 } from '@monolenz/types/validation/resume-schemas';
+import {
+  applicationCreateSchema,
+  applicationIdParamsSchema,
+  applicationUpdateSchema,
+} from '@monolenz/types/validation/application-schemas';
 import { z } from 'zod';
 import { authService, profileLinkService } from 'api/core';
 import { jsonError, jsonFromError, jsonSuccess, pdfResponse } from './http';
 import { getRequestUser, requireUser, serviceContext } from './auth';
-import { getProfileServices, getResumeService } from './services';
+import { getApplicationService, getProfileServices, getResumeService } from './services';
 import { assertRateLimit } from './rate-limit';
 
 const linkInputSchema = z.string().trim().min(1, 'URL is required').max(500, 'URL is too long');
@@ -86,6 +91,9 @@ export async function handleV1Request(request: Request, path: string[]) {
     if (segments[0] === 'resumes') {
       return await handleResumes(request, method, segments.slice(1));
     }
+    if (segments[0] === 'applications') {
+      return await handleApplications(request, method, segments.slice(1));
+    }
 
     return jsonError('Not found', HTTP_STATUS_CODES.NOT_FOUND);
   } catch (error) {
@@ -126,6 +134,20 @@ async function handleAuth(request: Request, method: string, segments: string[]) 
     const body = (await readJson(request)) as { token?: string; password?: string };
     await authService.resetPassword(String(body.token || ''), String(body.password || ''));
     return jsonSuccess(null, 'Password updated');
+  }
+
+  if (method === 'POST' && route === 'change-password') {
+    const user = await requireAuth(request);
+    const body = authSchemas.changePassword.parse(await readJson(request));
+    await authService.changePassword(user.id, body.currentPassword, body.newPassword);
+    return jsonSuccess(null, 'Password updated');
+  }
+
+  if (method === 'POST' && route === 'delete-account') {
+    const user = await requireAuth(request);
+    const body = authSchemas.deleteAccount.parse(await readJson(request));
+    await authService.deleteAccount(user.id, body.password);
+    return jsonSuccess(null, 'Account deleted');
   }
 
   return jsonError('Not found', HTTP_STATUS_CODES.NOT_FOUND);
@@ -355,6 +377,45 @@ async function handleResumes(request: Request, method: string, segments: string[
     if (method === 'DELETE' && segments.length === 1) {
       await resumeService.deleteMine(id, context);
       return jsonSuccess(null, 'Resume deleted successfully');
+    }
+  }
+
+  return jsonError('Not found', HTTP_STATUS_CODES.NOT_FOUND);
+}
+
+async function handleApplications(request: Request, method: string, segments: string[]) {
+  const user = await requireAuth(request);
+  const context = serviceContext(user, request);
+  const applicationService = getApplicationService();
+
+  if (method === 'GET' && segments.length === 0) {
+    const applications = await applicationService.listMine(context);
+    return jsonSuccess(applications, 'Applications retrieved successfully');
+  }
+
+  if (method === 'POST' && segments.length === 0) {
+    const body = applicationCreateSchema.parse(await readJson(request));
+    const application = await applicationService.createMine(body, context);
+    return jsonSuccess(application, 'Application created successfully', HTTP_STATUS_CODES.CREATED);
+  }
+
+  if (segments.length === 1) {
+    const { id } = applicationIdParamsSchema.parse({ id: requiredSegment(segments, 0) });
+
+    if (method === 'GET') {
+      const application = await applicationService.getMine(id, context);
+      return jsonSuccess(application, 'Application retrieved successfully');
+    }
+
+    if (method === 'PUT') {
+      const body = applicationUpdateSchema.parse(await readJson(request));
+      const application = await applicationService.updateMine(id, body, context);
+      return jsonSuccess(application, 'Application updated successfully');
+    }
+
+    if (method === 'DELETE') {
+      await applicationService.deleteMine(id, context);
+      return jsonSuccess(null, 'Application deleted successfully');
     }
   }
 

@@ -35,9 +35,17 @@
       "types": "./dist/validation/resume-schemas.d.ts",
       "import": "./dist/validation/resume-schemas.js"
     },
+    "./validation/application-schemas": {
+      "types": "./dist/validation/application-schemas.d.ts",
+      "import": "./dist/validation/application-schemas.js"
+    },
     "./entities/resume": {
       "types": "./dist/entities/resume.d.ts",
       "import": "./dist/entities/resume.js"
+    },
+    "./entities/application": {
+      "types": "./dist/entities/application.d.ts",
+      "import": "./dist/entities/application.js"
     },
     "./enums": {
       "types": "./dist/enums/index.d.ts",
