@@ -39,6 +39,16 @@ export default function ProfileEditPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'info' | 'blocks' | 'links'>('info');
+  const [initialSection, setInitialSection] = useState<string | undefined>(undefined);
+
+  // Deep links: ?tab=content|links&section=<block type>. Read on mount (no Suspense boundary needed).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    if (tab === 'content' || tab === 'blocks') setActiveTab('blocks');
+    else if (tab === 'links') setActiveTab('links');
+    setInitialSection(params.get('section') ?? undefined);
+  }, []);
   const [hasProfileInfoUnsavedChanges, setHasProfileInfoUnsavedChanges] = useState(false);
   const [hasLinksUnsavedChanges, setHasLinksUnsavedChanges] = useState(false);
 
@@ -196,7 +206,12 @@ export default function ProfileEditPage() {
         )}
         {activeTab === 'blocks' && (
           <div className='h-full overflow-hidden'>
-            <BlockEditor apiClient={blocksApi} profileIdentifier='me' initialVersionId={latestVersionId} />
+            <BlockEditor
+              apiClient={blocksApi}
+              profileIdentifier='me'
+              initialVersionId={latestVersionId}
+              initialCategory={initialSection}
+            />
           </div>
         )}
         {activeTab === 'links' && (

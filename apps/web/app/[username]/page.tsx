@@ -6,7 +6,7 @@ import { createServerApiClient } from '@/lib/api/server';
 import { createProfileApi } from '@/lib/api/profile';
 import { getTheme } from '@/lib/themes';
 import { ProfileToolbar } from './ProfileToolbar';
-import { ProfileHeader, ProfileSections } from '@/app/components/profile/ProfileDocument';
+import { ProfileHeader, ProfileSections, profileDisplayName } from '@/app/components/profile/ProfileDocument';
 
 function getSiteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || 'https://monolenz.sherlemious.com').replace(/\/$/, '');
@@ -30,8 +30,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     return { title: 'Profile Not Found | Monolenz' };
   }
 
-  const title = `${profile.username} | Monolenz`;
-  const description = profile.bio ?? `${profile.username}'s professional profile on Monolenz`;
+  const name = profileDisplayName(profile);
+  const title = `${name} | Monolenz`;
+  const description = profile.bio ?? `${name}'s professional profile on Monolenz`;
   const siteUrl = getSiteUrl();
   const url = siteUrl ? `${siteUrl}/${profile.username}` : undefined;
 
@@ -92,7 +93,7 @@ function PublicProfileView({ profile, blocks }: { profile: Profile; blocks: Vers
       <main className='mx-auto max-w-3xl px-5 sm:px-8 pt-10 sm:pt-16 pb-20 print:p-0 print:max-w-none'>
         <ProfileHeader profile={profile} />
         <div className='mt-14 print:mt-8'>
-          <ProfileSections blocks={blocks} emptyMessage='This profile doesn\u2019t have any public entries yet.' />
+          <ProfileSections blocks={blocks} emptyMessage={'This profile doesn\u2019t have any public entries yet.'} />
         </div>
       </main>
 

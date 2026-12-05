@@ -274,7 +274,7 @@ export function ProfileInfoForm({ profile, api, onSaved, onDirtyChange }: Profil
       <div className='mb-8'>
         <h2 className='text-[19px] font-semibold tracking-tight'>About you</h2>
         <p className='text-[13px] text-muted-foreground mt-0.5'>
-          Your username, bio and photo appear at the top of your public page.
+          Your name, location, bio and photo appear at the top of your public page.
         </p>
       </div>
 

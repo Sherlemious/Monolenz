@@ -56,6 +56,8 @@ interface BlockEditorProps {
   };
   profileIdentifier: string;
   initialVersionId?: number;
+  /** Category (block type) to open first, e.g. from a "Add your experience" link */
+  initialCategory?: string;
 }
 
 // ============================================================================
@@ -203,10 +205,12 @@ function validateBlock(block: DraftBlock): Record<string, string> | null {
 // Main Component
 // ============================================================================
 
-export function BlockEditor({ apiClient, profileIdentifier, initialVersionId }: BlockEditorProps) {
+export function BlockEditor({ apiClient, profileIdentifier, initialVersionId, initialCategory }: BlockEditorProps) {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeCategory, setActiveCategory] = useState<string>(CATEGORIES[0]!.type);
+  const [activeCategory, setActiveCategory] = useState<string>(() =>
+    initialCategory && CATEGORY_MAP[initialCategory] ? initialCategory : CATEGORIES[0]!.type
+  );
   const [saveSuccess, setSaveSuccess] = useState(false);
   const saveSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

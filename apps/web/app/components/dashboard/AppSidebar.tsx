@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { signOut } from '@/app/actions/auth';
+import { clearOnboardingDraft } from '@/app/components/onboarding/OnboardingWizard';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { createProfileApi } from '@/lib/api/profile';
@@ -180,7 +181,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
               {resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
-              <form action={signOut} className='w-full'>
+              <form action={signOut} onSubmit={clearOnboardingDraft} className='w-full'>
                 <button type='submit' className='flex items-center gap-2 w-full text-left cursor-pointer'>
                   <LogOut className='size-4' />
                   Sign out

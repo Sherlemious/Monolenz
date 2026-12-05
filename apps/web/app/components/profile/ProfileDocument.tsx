@@ -11,6 +11,11 @@ import { formatMonthYear } from './block-display';
 
 type Data = Record<string, unknown>;
 
+/** The name shown at the top of a page: the person's name, falling back to the username. */
+export function profileDisplayName(profile: Pick<Profile, 'display_name' | 'username'>): string {
+  return profile.display_name?.trim() || profile.username;
+}
+
 // Display order and labels for each category
 const SECTIONS: { type: string; label: string }[] = [
   { type: 'work_experience', label: 'Experience' },
@@ -44,8 +49,11 @@ export function ProfileHeader({
       <Avatar profile={profile} />
       <div className='min-w-0 flex-1'>
         <h1 className='font-serif text-[40px] print:text-[32px] leading-[1.05] tracking-[-0.01em] text-foreground break-words'>
-          {profile.username}
+          {profileDisplayName(profile)}
         </h1>
+        {profile.location?.trim() && (
+          <p className='mt-2 text-[14px] text-muted-foreground'>{profile.location.trim()}</p>
+        )}
         {profile.bio && (
           <p className='mt-3 text-[15px] leading-relaxed text-muted-foreground max-w-xl text-pretty'>{profile.bio}</p>
         )}
@@ -90,7 +98,7 @@ function Avatar({ profile }: { profile: Profile }) {
       aria-hidden
       className='size-[72px] rounded-full bg-secondary ring-1 ring-border flex items-center justify-center font-serif text-[32px] text-foreground shrink-0'
     >
-      {profile.username.charAt(0).toUpperCase()}
+      {profileDisplayName(profile).charAt(0).toUpperCase()}
     </div>
   );
 }
