@@ -2,6 +2,11 @@ import { Logger } from '../../utils/logger';
 
 const logger = new Logger('Mailer');
 
+/** Whether auth emails can be delivered at all in this environment. */
+export function isMailerConfigured(): boolean {
+  return Boolean(process.env.RESEND_API_KEY);
+}
+
 export async function sendAuthEmail(to: string, subject: string, text: string): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.AUTH_FROM_EMAIL || 'Monolenz <noreply@monolenz.sherlemious.com>';

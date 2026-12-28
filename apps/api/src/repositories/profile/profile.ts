@@ -93,6 +93,13 @@ export class ProfileRepository extends BaseRepository<ProfileEntity> {
         deleted_at: null,
       },
       {
+        display_name: {
+          contains: query,
+          mode: 'insensitive',
+        },
+        deleted_at: null,
+      },
+      {
         bio: {
           contains: query,
           mode: 'insensitive',

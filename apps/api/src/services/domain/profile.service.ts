@@ -9,6 +9,9 @@ export interface ProfileServiceOptions extends ServiceOptions {
   publicOnly?: boolean;
 }
 
+/** Columns the public search endpoint may be sorted by. */
+const SEARCH_SORT_FIELDS = new Set(['username', 'display_name', 'created_at', 'updated_at']);
+
 export class ProfileService extends BaseService<ProfileEntity> {
   constructor(private readonly profileRepository: ProfileRepository) {
     super('ProfileService', profileRepository);
@@ -112,16 +115,32 @@ export class ProfileService extends BaseService<ProfileEntity> {
   }
 
   async searchProfiles(
-    searchParams: PaginationParams & { query?: string; filters?: Record<string, any> },
+    searchParams: PaginationParams & { query?: string },
     context?: ServiceContext
   ): Promise<{ data: ProfileEntity[]; total: number; meta: any }> {
-    // Apply public-only filter for non-authenticated users
-    const filters = {
-      ...searchParams.filters,
-      // Add any global filters here (e.g., only show verified profiles)
-    };
+    const { page = 1, limit = 10, query, sort, order } = searchParams;
+    // `sort` comes straight from the URL: only allow public columns.
+    const safeSort = sort && SEARCH_SORT_FIELDS.has(sort) ? sort : undefined;
 
-    return this.findMany(searchParams, filters, context);
+    const result = await this.profileRepository.search({
+      page,
+      limit,
+      sort: safeSort,
+      order,
+      query: query?.trim() || undefined,
+      filters: { deleted_at: null },
+    });
+
+    // This endpoint is public, so every row goes through the same privacy filter
+    // as a single public profile (no phone, no private links, no deleted_at).
+    const data = await Promise.all(result.data.map((profile) => this.applyPrivacyFilters(profile, context)));
+    const totalPages = Math.ceil(result.total / limit);
+
+    return {
+      data,
+      total: result.total,
+      meta: { page, limit, totalPages, hasNext: page < totalPages, hasPrevious: page > 1 },
+    };
   }
 
   // Protected methods - implement abstract methods from BaseService

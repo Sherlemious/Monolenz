@@ -160,7 +160,6 @@ class ProfileController {
     const searchParams = {
       ...req.pagination,
       query: req.searchParams.search || req.searchParams.query,
-      filters: req.searchParams.filters,
     };
 
     const result = await profileService.searchProfiles(searchParams, context);

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../../config/prisma';
 import { signAuthToken, type AuthUser } from '../../config/auth';
-import { sendAuthEmail } from '../infrastructure/mailer';
+import { isMailerConfigured, sendAuthEmail } from '../infrastructure/mailer';
 import { Logger } from '../../utils/logger';
 
 const logger = new Logger('AuthService');
@@ -73,10 +73,24 @@ export async function login(email: string, password: string) {
   return { token, user: toAuthUser(user) };
 }
 
-export async function requestPasswordReset(email: string, siteUrl: string) {
+/**
+ * A reset link is a credential: it may only ever travel by email. Local
+ * development has no mailer, so there (and only there) it is returned directly.
+ */
+function mayExposeResetUrl(): boolean {
+  return process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+}
+
+export async function requestPasswordReset(email: string, siteUrl: string): Promise<{ sent: true; resetUrl?: string }> {
+  // Checked before the lookup so the answer never depends on whether the account exists.
+  if (!isMailerConfigured() && !mayExposeResetUrl()) {
+    logger.error('Password reset requested but RESEND_API_KEY is not configured');
+    throw new AuthError('Password reset by email is temporarily unavailable. Please try again later.', 503);
+  }
+
   const normalized = email.trim().toLowerCase();
   const user = await prisma.users.findUnique({ where: { email: normalized } });
-  if (!user) return { sent: true as const };
+  if (!user) return { sent: true };
 
   const raw = await issueToken(user.id, 'password_reset');
   const resetUrl = `${siteUrl.replace(/\/$/, '')}/reset-password?token=${raw}`;
@@ -86,12 +100,9 @@ export async function requestPasswordReset(email: string, siteUrl: string) {
     `Reset your password: ${resetUrl}\nThis link expires in 1 hour.`
   );
   if (!sent) {
-    logger.warn('Password reset email was not sent; returning URL only in non-production', { userId: user.id });
+    logger.warn('Password reset email was not sent', { userId: user.id });
   }
-  return {
-    sent: true as const,
-    resetUrl: process.env.NODE_ENV === 'production' && sent ? undefined : resetUrl,
-  };
+  return !sent && mayExposeResetUrl() ? { sent: true, resetUrl } : { sent: true };
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
