@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import { vi } from 'vitest';
 import { BlockType } from '@monolenz/types/entities/blocks';
 import { createBlockSchema } from '@monolenz/types/validation/block-schemas';
 import {
   ApplicationRepository,
   ApplicationService,
   BlocksRepository,
+  CoverLetterService,
   ProfileBlockService,
   ProfileRepository,
   ProfileService,
@@ -23,7 +25,18 @@ const versionBlocks = new VersionBlocksRepository(prisma);
 export const profiles = new ProfileService(new ProfileRepository(prisma));
 export const blocks = new ProfileBlockService(new BlocksRepository(prisma), versions, versionBlocks, prisma);
 export const resumes = new ResumeService(new ResumeRepository(prisma), blocks, versions, versionBlocks, prisma);
+export const letters = new CoverLetterService(resumes);
 export const applications = new ApplicationService(new ApplicationRepository(prisma));
+
+/** Answer the next AI calls with this object, and record what was sent. */
+export function fakeAi(reply: unknown, status = 200) {
+  vi.stubEnv('AI_API_KEY', 'test-key');
+  const mock = vi.fn(async (_url: unknown, _init?: RequestInit) =>
+    Response.json({ choices: [{ message: { role: 'assistant', content: JSON.stringify(reply) } }] }, { status })
+  );
+  vi.stubGlobal('fetch', mock);
+  return mock;
+}
 
 export function unique(prefix: string) {
   return `${prefix}-${randomUUID().slice(0, 8)}`;

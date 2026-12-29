@@ -81,8 +81,8 @@ export async function changePassword(req: Request, res: Response) {
       });
     }
     const body = authSchemas.changePassword.parse(req.body ?? {});
-    await authService.changePassword(req.userId, body.currentPassword, body.newPassword);
-    return res.status(HTTP_STATUS_CODES.OK).json({ success: true, message: 'Password updated' });
+    const data = await authService.changePassword(req.userId, body.currentPassword, body.newPassword);
+    return res.status(HTTP_STATUS_CODES.OK).json({ success: true, message: 'Password updated', data });
   } catch (error) {
     if (error instanceof ZodError) {
       const message = error.issues[0]?.message ?? 'Check the password and try again';

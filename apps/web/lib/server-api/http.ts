@@ -14,13 +14,17 @@ function meta() {
   };
 }
 
-export function pdfResponse(buffer: Buffer | Uint8Array, filename: string) {
+export function pdfResponse(
+  buffer: Buffer | Uint8Array,
+  filename: string,
+  disposition: 'attachment' | 'inline' = 'attachment'
+) {
   const asciiName = filename.replace(/[^\x20-\x7E]/g, '_');
   return new NextResponse(Uint8Array.from(buffer), {
     status: 200,
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="${asciiName}"`,
+      'Content-Disposition': `${disposition}; filename="${asciiName}"`,
       'Cache-Control': 'no-store',
     },
   });

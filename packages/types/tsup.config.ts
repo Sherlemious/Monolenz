@@ -12,6 +12,8 @@ export default defineConfig({
     'validation/application-schemas': 'src/validation/application-schemas.ts',
     'entities/resume': 'src/entities/resume.ts',
     'entities/application': 'src/entities/application.ts',
+    'validation/workspace-schemas': 'src/validation/workspace-schemas.ts',
+    'entities/billing': 'src/entities/billing.ts',
     'enums/index': 'src/enums/index.ts',
   },
   format: ['esm'],

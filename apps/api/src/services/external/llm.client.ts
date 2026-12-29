@@ -1,6 +1,9 @@
 import OpenAI from 'openai';
 import { HTTP_STATUS_CODES } from '@monolenz/types/api';
+import { Logger } from '../../utils/logger';
 import { ServiceError } from '../base.service';
+
+const logger = new Logger('LlmClient');
 
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
 const DEFAULT_MODEL = 'gpt-4o-mini';
@@ -20,11 +23,7 @@ export function isLlmConfigured(): boolean {
 function getConfig() {
   const apiKey = process.env.AI_API_KEY?.trim();
   if (!apiKey) {
-    throw new ServiceError(
-      'AI is not configured. Set AI_API_KEY (and optionally AI_BASE_URL and AI_MODEL).',
-      null,
-      HTTP_STATUS_CODES.SERVICE_UNAVAILABLE
-    );
+    throw new ServiceError('AI features are not available right now.', null, HTTP_STATUS_CODES.SERVICE_UNAVAILABLE);
   }
 
   return {
@@ -37,7 +36,14 @@ function getConfig() {
 export async function completeJson(request: LlmJsonRequest): Promise<unknown> {
   const { apiKey, baseURL, model } = getConfig();
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const client = new OpenAI({ apiKey, baseURL, timeout: timeoutMs, maxRetries: 0 });
+  const client = new OpenAI({
+    apiKey,
+    baseURL,
+    timeout: timeoutMs,
+    maxRetries: 0,
+    // Outside Workers the package would pick its own HTTP client.
+    fetch: (url, init) => globalThis.fetch(url as never, init as never) as never,
+  });
 
   let completion: OpenAI.Chat.Completions.ChatCompletion;
   try {
@@ -51,8 +57,9 @@ export async function completeJson(request: LlmJsonRequest): Promise<unknown> {
       ],
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'AI request failed';
-    throw new ServiceError(`AI request failed: ${message}`, error, HTTP_STATUS_CODES.BAD_GATEWAY);
+    // The provider's message can name our account or model, so it goes to the log only.
+    logger.error('AI request failed', { error: error as Error });
+    throw new ServiceError('The AI service did not answer. Please try again.', null, HTTP_STATUS_CODES.BAD_GATEWAY);
   }
 
   const content = completion.choices[0]?.message?.content?.trim();

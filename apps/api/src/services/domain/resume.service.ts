@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { HTTP_STATUS_CODES } from '@monolenz/types/api';
 import type {
@@ -5,9 +6,11 @@ import type {
   ResumeDetail,
   ResumeHeader,
   ResumeTemplateId,
+  SharedResume,
   TailorProposal,
   VersionBlockDetail,
 } from '@monolenz/types/entities';
+import { PRO_TEMPLATE_IDS } from '@monolenz/types/entities/billing';
 import type {
   ResumeCreateInput,
   ResumeTailorApplyInput,
@@ -17,6 +20,7 @@ import type {
 import { renderResumePdf } from '@monolenz/resume-pdf/server';
 import { completeJson, isLlmConfigured } from '../external/llm.client';
 import { ServiceContext, ServiceError } from '../base.service';
+import { UpgradeRequiredError, getLimits, withAiAllowance } from './billing.service';
 import { ProfileBlockService } from './profile-block.service';
 import {
   TAILOR_SYSTEM_PROMPT,
@@ -42,6 +46,8 @@ function serializeResume(record: ResumeRecord): Resume {
     name: record.name,
     template_id: record.template_id as ResumeTemplateId,
     source_version_id: record.source_version_id,
+    summary: record.summary,
+    share_slug: record.share_slug,
     created_at: toIso(record.created_at),
     updated_at: toIso(record.updated_at),
   };
@@ -87,6 +93,8 @@ export class ResumeService {
     const profileId = this.requireUser(context);
     await this.assertProfileExists(profileId);
 
+    await this.assertTemplate(input.template_id, profileId);
+
     const latest = await this.versionsRepo.getLatestVersionForProfile(profileId);
     if (!latest) {
       throw new ServiceError(
@@ -113,6 +121,8 @@ export class ResumeService {
   async updateMine(id: string, input: ResumeUpdateInput, context: ServiceContext): Promise<ResumeDetail> {
     const profileId = this.requireUser(context);
     const existing = await this.requireOwnedResume(id, profileId);
+    // Keeping a Pro template after a downgrade is fine; only switching to one needs Pro.
+    if (input.template_id !== existing.template_id) await this.assertTemplate(input.template_id, profileId);
 
     let blocks: { block_id: number; sort_order: number; section_name?: string | null }[] | undefined;
     let sourceVersionId = existing.source_version_id;
@@ -129,6 +139,7 @@ export class ResumeService {
       name: input.name,
       template_id: input.template_id,
       source_version_id: sourceVersionId,
+      summary: input.summary,
       blocks,
     });
 
@@ -146,6 +157,7 @@ export class ResumeService {
       name: `${existing.name.slice(0, 255 - suffix.length)}${suffix}`,
       template_id: existing.template_id,
       source_version_id: existing.source_version_id,
+      summary: existing.summary,
       blocks: existing.resume_blocks.map(({ block_id, sort_order, section_name }) => ({
         block_id,
         sort_order,
@@ -160,15 +172,62 @@ export class ResumeService {
     const profileId = this.requireUser(context);
     await this.requireOwnedResume(id, profileId);
     await this.resumeRepo.delete(id);
+    await this.prisma.page_visits.deleteMany({ where: { profile_id: profileId, target: id } });
+  }
+
+  /** Turn the public link on or off. Turning it off kills the address for good; on again makes a new one. */
+  async setShared(id: string, enabled: boolean, context: ServiceContext): Promise<{ share_slug: string | null }> {
+    const profileId = this.requireUser(context);
+    const existing = await this.requireOwnedResume(id, profileId);
+    if (enabled === Boolean(existing.share_slug)) return { share_slug: existing.share_slug };
+
+    if (enabled) {
+      const { sharedResumes } = await getLimits(profileId);
+      const shared = await this.prisma.resumes.count({
+        where: { profile_id: profileId, share_slug: { not: null } },
+      });
+      if (shared >= sharedResumes) {
+        throw new UpgradeRequiredError(
+          `Your plan includes ${sharedResumes} shared ${sharedResumes === 1 ? 'resume' : 'resumes'}. Turn off another link or upgrade to Pro.`
+        );
+      }
+    }
+    const share_slug = enabled ? crypto.randomBytes(15).toString('base64url') : null;
+    await this.prisma.resumes.update({ where: { id }, data: { share_slug } });
+    return { share_slug };
+  }
+
+  /** What anyone with the link may see. The resume's own name stays private: it often names an employer. */
+  async getShared(slug: string): Promise<SharedResume> {
+    const { detail, showBadge } = await this.loadShared(slug);
+    return {
+      template_id: detail.template_id,
+      header: detail.header,
+      summary: detail.summary ?? null,
+      blocks: detail.blocks,
+      show_badge: showBadge,
+    };
+  }
+
+  async renderSharedPdf(slug: string): Promise<{ buffer: Buffer; filename: string }> {
+    const { detail } = await this.loadShared(slug);
+    return this.toPdf(detail, 'Resume');
+  }
+
+  private async loadShared(slug: string) {
+    const row = await this.prisma.resumes.findUnique({
+      where: { share_slug: slug },
+      select: { id: true, profile_id: true, profiles: { select: { deleted_at: true, hide_badge: true } } },
+    });
+    const record = row && !row.profiles.deleted_at ? await this.resumeRepo.findById(row.id) : null;
+    if (!row || !record) throw new ServiceError('Resume not found', null, HTTP_STATUS_CODES.NOT_FOUND);
+    const [detail, limits] = await Promise.all([this.toDetail(record), getLimits(row.profile_id)]);
+    return { detail, showBadge: !(row.profiles.hide_badge && limits.hideBadge) };
   }
 
   async proposeTailor(id: string, input: ResumeTailorInput, context: ServiceContext): Promise<TailorProposal> {
     if (!isLlmConfigured()) {
-      throw new ServiceError(
-        'AI is not configured. Set AI_API_KEY (and optionally AI_BASE_URL and AI_MODEL).',
-        null,
-        HTTP_STATUS_CODES.SERVICE_UNAVAILABLE
-      );
+      throw new ServiceError('AI features are not available right now.', null, HTTP_STATUS_CODES.SERVICE_UNAVAILABLE);
     }
 
     const detail = await this.getMine(id, context);
@@ -180,21 +239,23 @@ export class ResumeService {
       );
     }
 
-    const raw = await completeJson({
-      system: TAILOR_SYSTEM_PROMPT,
-      user: JSON.stringify({
-        job_description: input.job_description,
-        resume: compactResumeForLlm(detail),
-      }),
-      schemaName: 'tailor_proposal',
+    return withAiAllowance(this.requireUser(context), async () => {
+      const raw = await completeJson({
+        system: TAILOR_SYSTEM_PROMPT,
+        user: JSON.stringify({
+          job_description: input.job_description,
+          resume: compactResumeForLlm(detail),
+        }),
+        schemaName: 'tailor_proposal',
+      });
+      return reconcileProposal(raw, detail.blocks);
     });
-
-    return reconcileProposal(raw, detail.blocks);
   }
 
   async applyTailor(id: string, input: ResumeTailorApplyInput, context: ServiceContext): Promise<ResumeDetail> {
     const profileId = this.requireUser(context);
     const existing = await this.requireOwnedResume(id, profileId);
+    if (input.template_id !== existing.template_id) await this.assertTemplate(input.template_id, profileId);
     const detail = await this.toDetail(existing);
     const sourceIds = new Set(existing.resume_blocks.map((row) => row.block_id));
     const byId = new Map(detail.blocks.map((block) => [block.id, block]));
@@ -249,6 +310,7 @@ export class ResumeService {
       name: input.name?.trim() || `${detail.name} — tailored`,
       template_id: input.template_id ?? existing.template_id,
       source_version_id: existing.source_version_id,
+      summary: existing.summary,
       blocks: composition,
     });
 
@@ -257,14 +319,19 @@ export class ResumeService {
 
   async renderPdf(id: string, context: ServiceContext): Promise<{ buffer: Buffer; filename: string }> {
     const detail = await this.getMine(id, context);
+    return this.toPdf(detail, detail.name);
+  }
+
+  private async toPdf(detail: ResumeDetail, title: string): Promise<{ buffer: Buffer; filename: string }> {
     const buffer = Buffer.from(
       await renderResumePdf({
         templateId: detail.template_id,
         header: detail.header,
+        summary: detail.summary,
         blocks: detail.blocks,
       })
     );
-    return { buffer, filename: this.pdfFilename(detail.header.display_name, detail.name) };
+    return { buffer, filename: this.pdfFilename(detail.header.display_name, title) };
   }
 
   private async toDetail(record: ResumeRecord & { resume_blocks: ResumeBlockRecord[] }): Promise<ResumeDetail> {
@@ -286,7 +353,7 @@ export class ResumeService {
     };
   }
 
-  private async buildHeader(profileId: string): Promise<ResumeHeader> {
+  async buildHeader(profileId: string): Promise<ResumeHeader> {
     const profile = await this.prisma.profiles.findFirst({
       where: { id: profileId, deleted_at: null },
       include: {
@@ -400,6 +467,12 @@ export class ResumeService {
     if (!exists) {
       throw new ServiceError('Profile not found', null, HTTP_STATUS_CODES.NOT_FOUND);
     }
+  }
+
+  private async assertTemplate(templateId: ResumeTemplateId | undefined, profileId: string): Promise<void> {
+    if (!templateId || !PRO_TEMPLATE_IDS.includes(templateId)) return;
+    const { proTemplates } = await getLimits(profileId);
+    if (!proTemplates) throw new UpgradeRequiredError('This template is part of Pro.');
   }
 
   private async requireOwnedResume(id: string, profileId: string) {

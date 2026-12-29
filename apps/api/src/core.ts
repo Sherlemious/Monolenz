@@ -17,3 +17,9 @@ export type { SyncLinkInput } from './repositories/profile/profile-link.reposito
 export { ServiceError } from './services/base.service';
 export { RATE_LIMITS, RateLimitError, clearRateLimit, consumeRateLimit } from './services/infrastructure/rate-limiter';
 export type { ServiceContext } from './services/base.service';
+export * as billingService from './services/domain/billing.service';
+export { CoverLetterService } from './services/domain/cover-letter.service';
+export * as insightsService from './services/domain/insights.service';
+export { importJsonResume, importResumeText } from './services/domain/import.service';
+export { exportAccount } from './services/domain/account-export.service';
+export { sendFollowUpReminders } from './services/domain/reminder.service';

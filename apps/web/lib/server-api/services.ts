@@ -1,3 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
+import { setFontLoader } from '@monolenz/resume-pdf/server';
 import {
   prisma,
   ProfileBlockService,
@@ -7,15 +11,30 @@ import {
   ResumeService,
   ApplicationRepository,
   ApplicationService,
+  CoverLetterService,
   BlocksRepository,
   VersionsRepository,
   VersionBlocksRepository,
 } from 'api/core';
 
+// Installed once per server instance; the files are read only for resumes that need them.
+setFontLoader(async (file) => {
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    const assets = (env as { ASSETS?: { fetch: typeof fetch } }).ASSETS;
+    const response = await assets?.fetch(`https://assets.local/fonts/${file}`);
+    if (response?.ok) return Buffer.from(await response.arrayBuffer()).toString('base64');
+  } catch {
+    // Not on Workers: read it from disk below.
+  }
+  return readFile(path.join(process.cwd(), 'public/fonts', file), 'base64');
+});
+
 let profileRepository: ProfileRepository | undefined;
 let profileService: ProfileService | undefined;
 let blockService: ProfileBlockService | undefined;
 let resumeService: ResumeService | undefined;
+let coverLetterService: CoverLetterService | undefined;
 let applicationService: ApplicationService | undefined;
 let versionsRepository: VersionsRepository | undefined;
 let versionBlocksRepository: VersionBlocksRepository | undefined;
@@ -64,4 +83,9 @@ export function getApplicationService() {
     applicationService = new ApplicationService(new ApplicationRepository(prisma));
   }
   return applicationService;
+}
+
+export function getCoverLetterService() {
+  coverLetterService ??= new CoverLetterService(getResumeService());
+  return coverLetterService;
 }

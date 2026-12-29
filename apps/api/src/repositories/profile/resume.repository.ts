@@ -6,6 +6,8 @@ export interface ResumeRecord {
   name: string;
   template_id: string;
   source_version_id: number | null;
+  summary: string | null;
+  share_slug: string | null;
   created_at: Date | null;
   updated_at: Date | null;
 }
@@ -22,6 +24,7 @@ export interface CreateResumeRecordInput {
   name: string;
   template_id: string;
   source_version_id?: number | null;
+  summary?: string | null;
   blocks: { block_id: number; sort_order: number; section_name?: string | null }[];
 }
 
@@ -29,6 +32,7 @@ export interface UpdateResumeRecordInput {
   name?: string;
   template_id?: string;
   source_version_id?: number | null;
+  summary?: string | null;
   blocks?: { block_id: number; sort_order: number; section_name?: string | null }[];
 }
 
@@ -58,6 +62,7 @@ export class ResumeRepository {
         name: input.name,
         template_id: input.template_id,
         source_version_id: input.source_version_id ?? null,
+        summary: input.summary || null,
         resume_blocks: {
           create: input.blocks.map((block) => ({
             block_id: block.block_id,
@@ -95,6 +100,7 @@ export class ResumeRepository {
           ...(input.name !== undefined ? { name: input.name } : {}),
           ...(input.template_id !== undefined ? { template_id: input.template_id } : {}),
           ...(input.source_version_id !== undefined ? { source_version_id: input.source_version_id } : {}),
+          ...(input.summary !== undefined ? { summary: input.summary || null } : {}),
           updated_at: new Date(),
         },
         include: {

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SignJWT } from 'jose';
+import { renderEmail } from '../src/services/infrastructure/mailer';
 import { authService, prisma, verifyAuthToken } from '../src/core';
 import { PASSWORD, createUser, unique } from './fixtures';
 
@@ -91,6 +93,123 @@ describe('password reset', () => {
 
     await prisma.auth_tokens.updateMany({ where: { user_id: user.id }, data: { expires_at: new Date(0) } });
     await expect(authService.resetPassword(second, 'N3w-password!')).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+describe('sessions', () => {
+  it('ends old sessions when the password changes, and keeps the one that changed it', async () => {
+    const user = await createUser();
+    expect(await authService.authenticate(user.token)).toMatchObject({ id: user.id });
+    const { token } = await authService.changePassword(user.id, PASSWORD, 'N3w-password!');
+    expect(await authService.authenticate(user.token)).toBeNull();
+    expect(await authService.authenticate(token)).toMatchObject({ id: user.id });
+  });
+
+  it('ends every session after a password reset, on request, and when the account is deleted', async () => {
+    const user = await createUser();
+    const { resetUrl } = await authService.requestPasswordReset(user.email, 'https://x.test');
+    await authService.resetPassword(tokenFrom(resetUrl), 'N3w-password!');
+    expect(await authService.authenticate(user.token)).toBeNull();
+
+    const { token } = await authService.login(user.email, 'N3w-password!');
+    const next = await authService.signOutEverywhere(user.id);
+    expect(await authService.authenticate(token)).toBeNull();
+    expect(await authService.authenticate(next.token)).toMatchObject({ email: user.email });
+
+    await authService.deleteAccount(user.id, 'N3w-password!');
+    expect(await authService.authenticate(next.token)).toBeNull();
+  });
+
+  it('accepts tokens from before session versions existed until the next password change', async () => {
+    const user = await createUser();
+    const legacy = await new SignJWT({ email: user.email, role: 'user' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(user.id)
+      .setExpirationTime('1h')
+      .sign(new TextEncoder().encode(process.env.AUTH_SECRET));
+    expect(await authService.authenticate(legacy)).toMatchObject({ id: user.id });
+    await authService.signOutEverywhere(user.id);
+    expect(await authService.authenticate(legacy)).toBeNull();
+  });
+});
+
+describe('email address', () => {
+  function fakeMail(status = 200) {
+    vi.stubEnv('RESEND_API_KEY', 'test-key');
+    const mock = vi.fn(async (_url: string, init: RequestInit) => {
+      void init;
+      return new Response('{}', { status });
+    });
+    vi.stubGlobal('fetch', mock);
+    const messages = () =>
+      mock.mock.calls.map(([, init]) => JSON.parse(String(init.body)) as { to: string[]; text: string; html: string });
+    const link = () => tokenFrom(/https:\S+/.exec(messages().at(-1)!.text)?.[0]);
+    return { mock, messages, link };
+  }
+
+  it('sends a confirmation on sign-up that works once', async () => {
+    const mail = fakeMail();
+    const email = `${unique('new')}@example.com`;
+    const { user } = await authService.register(email, PASSWORD, 'https://x.test');
+    expect(mail.messages()[0]!.to).toEqual([email]);
+    expect(await authService.getAccount(user.id)).toMatchObject({ email_verified: false, email_available: true });
+    await expect(authService.requireVerifiedEmail(user.id)).rejects.toMatchObject({ status: 403 });
+
+    const token = mail.link();
+    await authService.verifyEmail(token);
+    await expect(authService.requireVerifiedEmail(user.id)).resolves.toBeUndefined();
+    await expect(authService.verifyEmail(token)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('still creates the account when the confirmation cannot be sent', async () => {
+    fakeMail(500);
+    const { user } = await authService.register(`${unique('new')}@example.com`, PASSWORD, 'https://x.test');
+    await expect(authService.resendVerification(user.id, 'https://x.test')).rejects.toMatchObject({ status: 503 });
+  });
+
+  it('changes only after the new address confirms, and tells the old one', async () => {
+    const mail = fakeMail();
+    const user = await createUser();
+    const next = `${unique('next')}@example.com`;
+    await expect(authService.requestEmailChange(user.id, 'wrong', next, 'https://x.test')).rejects.toMatchObject({
+      status: 400,
+    });
+    await authService.requestEmailChange(user.id, PASSWORD, next, 'https://x.test');
+    expect(mail.messages().at(-1)!.to).toEqual([next]);
+    expect((await authService.getAccount(user.id)).email).toBe(user.email);
+
+    await authService.confirmEmailChange(mail.link());
+    expect(mail.messages().at(-1)!.to).toEqual([user.email]);
+    await expect(authService.login(next, PASSWORD)).resolves.toBeTruthy();
+    await expect(authService.login(user.email, PASSWORD)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it('refuses an address that is taken, also when it was taken after asking', async () => {
+    const mail = fakeMail();
+    const [ann, bob] = [await createUser(), await createUser()];
+    await expect(authService.requestEmailChange(ann.id, PASSWORD, bob.email, 'https://x.test')).rejects.toMatchObject({
+      status: 409,
+    });
+    const wanted = `${unique('late')}@example.com`;
+    await authService.requestEmailChange(ann.id, PASSWORD, wanted, 'https://x.test');
+    const token = mail.link();
+    await authService.register(wanted, PASSWORD);
+    await expect(authService.confirmEmailChange(token)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('does not accept one kind of link for another', async () => {
+    const mail = fakeMail();
+    const { user } = await authService.register(`${unique('mix')}@example.com`, PASSWORD, 'https://x.test');
+    const token = mail.link();
+    await expect(authService.resetPassword(token, 'N3w-password!')).rejects.toMatchObject({ status: 400 });
+    await expect(authService.confirmEmailChange(token)).rejects.toMatchObject({ status: 400 });
+    expect((await authService.getAccount(user.id)).email_verified).toBe(false);
+  });
+
+  it('escapes what goes into the HTML part', () => {
+    const { html, text } = renderEmail({ subject: 'Hi', paragraphs: ['<img src=x> & "Acme"'] });
+    expect(html).not.toContain('<img');
+    expect(text).toContain('<img src=x>');
   });
 });
 

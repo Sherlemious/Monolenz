@@ -11,7 +11,7 @@ export interface RateLimitRule {
 
 const MINUTE = 60_000;
 
-/** Limits for the endpoints worth abusing: credentials, outgoing email and paid AI calls. */
+/** Limits for the endpoints worth abusing: credentials, outgoing email, paid calls and PDF rendering. */
 export const RATE_LIMITS = {
   loginPerIp: { max: 30, windowMs: 15 * MINUTE },
   loginPerAccount: { max: 10, windowMs: 15 * MINUTE },
@@ -21,6 +21,12 @@ export const RATE_LIMITS = {
   resetPerIp: { max: 10, windowMs: 15 * MINUTE },
   passwordPerUser: { max: 10, windowMs: 15 * MINUTE },
   tailorPerUser: { max: 15, windowMs: 15 * MINUTE },
+  emailPerUser: { max: 5, windowMs: 60 * MINUTE },
+  tokenPerIp: { max: 20, windowMs: 15 * MINUTE },
+  billingPerUser: { max: 20, windowMs: 15 * MINUTE },
+  sharedPdfPerIp: { max: 40, windowMs: 15 * MINUTE },
+  visitPerIp: { max: 120, windowMs: 60 * MINUTE },
+  exportPerUser: { max: 10, windowMs: 60 * MINUTE },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitName = keyof typeof RATE_LIMITS;

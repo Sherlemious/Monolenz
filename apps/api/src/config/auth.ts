@@ -17,8 +17,10 @@ function getSecret() {
   return new TextEncoder().encode(secret);
 }
 
-export async function signAuthToken(user: AuthUser): Promise<string> {
-  return new SignJWT({ email: user.email, role: user.role })
+export type VerifiedToken = AuthUser & { sessionVersion: number };
+
+export async function signAuthToken(user: AuthUser, sessionVersion = 0): Promise<string> {
+  return new SignJWT({ email: user.email, role: user.role, sv: sessionVersion })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(user.id)
     .setIssuedAt()
@@ -26,10 +28,13 @@ export async function signAuthToken(user: AuthUser): Promise<string> {
     .sign(getSecret());
 }
 
-export async function verifyAuthToken(token: string): Promise<AuthUser | null> {
+/** Checks the signature only. `authService.authenticate` also checks that the session was not ended. */
+export async function verifyAuthToken(token: string): Promise<VerifiedToken | null> {
   try {
     const { payload } = await jwtVerify(token, getSecret());
-    return payloadToUser(payload);
+    const user = payloadToUser(payload);
+    // Tokens issued before session versions existed count as version 0.
+    return user && { ...user, sessionVersion: typeof payload.sv === 'number' ? payload.sv : 0 };
   } catch {
     return null;
   }

@@ -14,8 +14,9 @@ export const resumeUpdateSchema = z
     name: z.string().trim().min(1, 'Name is required').max(255).optional(),
     template_id: resumeTemplateIdSchema.optional(),
     block_ids: z.array(z.number().int().positive()).min(1, 'Select at least one entry').optional(),
+    summary: z.string().trim().max(1500, 'Keep the summary under 1,500 characters').nullable().optional(),
   })
-  .refine((data) => data.name !== undefined || data.template_id !== undefined || data.block_ids !== undefined, {
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: 'Provide at least one field to update',
   });
 

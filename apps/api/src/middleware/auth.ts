@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import { HTTP_STATUS_CODES } from '@monolenz/types';
 import { Logger } from '../utils/logger';
-import { verifyAuthToken } from '../config/auth';
+import { authenticate as authenticateToken } from '../services/domain/auth.service';
 
 const logger = new Logger('AuthMiddleware');
 
@@ -24,7 +24,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
       });
     }
 
-    const user = await verifyAuthToken(token);
+    const user = await authenticateToken(token);
     if (!user) {
       return res.status(HTTP_STATUS_CODES.UNAUTHORIZED).json({
         success: false,
@@ -52,7 +52,7 @@ export const optionalAuth = async (req: Request, res: Response, next: NextFuncti
     const token = readBearer(req);
     if (!token) return next();
 
-    const user = await verifyAuthToken(token);
+    const user = await authenticateToken(token);
     if (user) {
       req.user = user;
       req.userId = user.id;

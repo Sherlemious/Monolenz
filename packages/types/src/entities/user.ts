@@ -48,6 +48,10 @@ export interface Profile {
   github_url?: string;
   portfolio_url?: string;
   theme?: string | null;
+  /** Owner's choice; only the public page acts on it, and only on Pro. */
+  hide_badge?: boolean;
+  /** Public responses only: whether the page shows "Made with Monolenz". */
+  show_badge?: boolean;
   created_at: Date;
   updated_at: Date;
   deleted_at?: Date | null;

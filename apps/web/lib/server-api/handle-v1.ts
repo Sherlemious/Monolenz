@@ -17,10 +17,37 @@ import {
   applicationIdParamsSchema,
   applicationUpdateSchema,
 } from '@monolenz/types/validation/application-schemas';
+import type { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { ServiceError, authService, clearRateLimit, consumeRateLimit, profileLinkService } from 'api/core';
+import {
+  accountPreferencesSchema,
+  changeEmailSchema,
+  emailTokenSchema,
+  profileBadgeSchema,
+  resumeShareSchema,
+} from '@monolenz/types/validation/workspace-schemas';
+import {
+  authService,
+  billingService,
+  clearRateLimit,
+  consumeRateLimit,
+  exportAccount,
+  prisma,
+  profileLinkService,
+} from 'api/core';
+import { SESSION_COOKIE, SESSION_MAX_AGE_SECONDS } from '@/lib/auth/constants';
 import { jsonError, jsonFromError, jsonSuccess, pdfResponse } from './http';
-import { getRequestUser, requireUser, serviceContext } from './auth';
+import { getRequestUser, serviceContext } from './auth';
+import { UnauthorizedError, readJson, requireAuth, requiredSegment, siteUrl } from './request';
+import {
+  handleBilling,
+  handleCoverLetters,
+  handleImport,
+  handleInsights,
+  handleInternal,
+  handleShared,
+  handleVisits,
+} from './handle-workspace';
 import { getApplicationService, getProfileServices, getResumeService } from './services';
 import { getClientIp } from './client-ip';
 
@@ -36,74 +63,10 @@ const syncLinksSchema = z.array(
   })
 );
 
-class UnauthorizedError extends Error {
-  statusCode = HTTP_STATUS_CODES.UNAUTHORIZED;
-  constructor() {
-    super('Authentication required');
-    this.name = 'UnauthorizedError';
-  }
-}
-
-function requiredSegment(segments: string[], index: number) {
-  const value = segments[index];
-  if (!value) {
-    throw new Error('Missing path segment');
-  }
-  return value;
-}
-
-/** Far above any real profile, and small enough that parsing and validating it is cheap. */
-const MAX_BODY_BYTES = 1024 * 1024;
-
-async function readJson(request: Request) {
-  const tooLarge = () => new ServiceError('Request body is too large', null, 413);
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) throw tooLarge();
-
-  // content-length can be missing or wrong, so count what actually arrives.
-  const reader = request.body?.getReader();
-  if (!reader) return {};
-  const decoder = new TextDecoder();
-  let received = 0;
-  let text = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    received += value.byteLength;
-    if (received > MAX_BODY_BYTES) {
-      await reader.cancel();
-      throw tooLarge();
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-
-  try {
-    return JSON.parse(text + decoder.decode()) ?? {};
-  } catch {
-    return {};
-  }
-}
-
 function accountKey(email: unknown) {
   return String(email || '')
     .trim()
     .toLowerCase();
-}
-
-function siteUrl(request: Request) {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.PUBLIC_SITE_URL ||
-    request.headers.get('origin') ||
-    'http://localhost:3000'
-  );
-}
-
-async function requireAuth(request: Request) {
-  try {
-    return await requireUser(request);
-  } catch {
-    throw new UnauthorizedError();
-  }
 }
 
 export async function handleV1Request(request: Request, path: string[]) {
@@ -123,6 +86,13 @@ export async function handleV1Request(request: Request, path: string[]) {
     if (segments[0] === 'applications') {
       return await handleApplications(request, method, segments.slice(1));
     }
+    if (segments[0] === 'billing') return await handleBilling(request, method, segments.slice(1));
+    if (segments[0] === 'cover-letters') return await handleCoverLetters(request, method, segments.slice(1));
+    if (segments[0] === 'import') return await handleImport(request, method, segments.slice(1));
+    if (segments[0] === 'insights') return await handleInsights(request, method, segments.slice(1));
+    if (segments[0] === 'internal') return await handleInternal(request, method, segments.slice(1));
+    if (segments[0] === 'shared') return await handleShared(request, method, segments.slice(1));
+    if (segments[0] === 'visits') return await handleVisits(request, method, segments.slice(1));
 
     return jsonError('Not found', HTTP_STATUS_CODES.NOT_FOUND);
   } catch (error) {
@@ -133,13 +103,25 @@ export async function handleV1Request(request: Request, path: string[]) {
   }
 }
 
+/** Keep this browser signed in when its old token has just been ended. */
+function withSession(response: NextResponse, token: string) {
+  response.cookies.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: SESSION_MAX_AGE_SECONDS,
+  });
+  return response;
+}
+
 async function handleAuth(request: Request, method: string, segments: string[]) {
   const route = segments.join('/');
 
   if (method === 'POST' && route === 'register') {
     await consumeRateLimit('registerPerIp', await getClientIp(request));
     const body = (await readJson(request)) as { email?: string; password?: string };
-    const result = await authService.register(String(body.email || ''), String(body.password || ''));
+    const result = await authService.register(String(body.email || ''), String(body.password || ''), siteUrl(request));
     return jsonSuccess(result, 'Account created', HTTP_STATUS_CODES.CREATED);
   }
 
@@ -179,8 +161,53 @@ async function handleAuth(request: Request, method: string, segments: string[]) 
     const user = await requireAuth(request);
     await consumeRateLimit('passwordPerUser', user.id);
     const body = authSchemas.changePassword.parse(await readJson(request));
-    await authService.changePassword(user.id, body.currentPassword, body.newPassword);
-    return jsonSuccess(null, 'Password updated');
+    const { token } = await authService.changePassword(user.id, body.currentPassword, body.newPassword);
+    return withSession(jsonSuccess({ token }, 'Password updated'), token);
+  }
+
+  if (method === 'POST' && route === 'sign-out-everywhere') {
+    const user = await requireAuth(request);
+    const { token } = await authService.signOutEverywhere(user.id);
+    return withSession(jsonSuccess({ token }, 'Signed out on every other device'), token);
+  }
+
+  if (route === 'account') {
+    const user = await requireAuth(request);
+    if (method === 'GET') return jsonSuccess(await authService.getAccount(user.id), 'Account retrieved');
+    if (method === 'PUT') {
+      const body = accountPreferencesSchema.parse(await readJson(request));
+      return jsonSuccess(await authService.updatePreferences(user.id, body), 'Preferences saved');
+    }
+  }
+
+  if (method === 'POST' && route === 'resend-verification') {
+    const user = await requireAuth(request);
+    await consumeRateLimit('emailPerUser', user.id);
+    await authService.resendVerification(user.id, siteUrl(request));
+    return jsonSuccess(null, 'Confirmation email sent');
+  }
+
+  if (method === 'POST' && (route === 'verify-email' || route === 'confirm-email')) {
+    await consumeRateLimit('tokenPerIp', await getClientIp(request));
+    const { token } = emailTokenSchema.parse(await readJson(request));
+    if (route === 'verify-email') await authService.verifyEmail(token);
+    else await authService.confirmEmailChange(token);
+    return jsonSuccess(null, 'Email address confirmed');
+  }
+
+  if (method === 'POST' && route === 'change-email') {
+    const user = await requireAuth(request);
+    await consumeRateLimit('emailPerUser', user.id);
+    await consumeRateLimit('passwordPerUser', user.id);
+    const body = changeEmailSchema.parse(await readJson(request));
+    await authService.requestEmailChange(user.id, body.password, body.email, siteUrl(request));
+    return jsonSuccess(null, 'Confirmation email sent');
+  }
+
+  if (method === 'GET' && route === 'export') {
+    const user = await requireAuth(request);
+    await consumeRateLimit('exportPerUser', user.id);
+    return jsonSuccess(await exportAccount(user.id, getProfileServices().blockService), 'Export ready');
   }
 
   if (method === 'POST' && route === 'delete-account') {
@@ -192,6 +219,12 @@ async function handleAuth(request: Request, method: string, segments: string[]) 
   }
 
   return jsonError('Not found', HTTP_STATUS_CODES.NOT_FOUND);
+}
+
+/** Removing the badge is a Pro choice, so it stops applying when Pro ends. */
+async function showsBadge(profileId: string): Promise<boolean> {
+  const row = await prisma.profiles.findUnique({ where: { id: profileId }, select: { hide_badge: true } });
+  return !row?.hide_badge || !(await billingService.getLimits(profileId)).hideBadge;
 }
 
 async function handleProfiles(request: Request, method: string, segments: string[]) {
@@ -211,7 +244,8 @@ async function handleProfiles(request: Request, method: string, segments: string
       publicOnly: true,
     });
     if (!profile) return jsonError('Profile not found', HTTP_STATUS_CODES.NOT_FOUND);
-    return jsonSuccess(profile, 'Public profile retrieved successfully');
+    const show_badge = await showsBadge(profile.id);
+    return jsonSuccess({ ...profile, show_badge }, 'Public profile retrieved successfully');
   }
 
   if (method === 'GET' && segments.length === 1 && segments[0] === 'search') {
@@ -296,6 +330,15 @@ async function handleProfiles(request: Request, method: string, segments: string
     if (method === 'DELETE' && segments.length === 1) {
       await profileService.delete(user.id, context, { soft: true });
       return jsonSuccess(null, 'Profile deleted successfully');
+    }
+
+    if (method === 'PUT' && segments.length === 2 && segments[1] === 'badge') {
+      const { hidden } = profileBadgeSchema.parse(await readJson(request));
+      if (hidden && !(await billingService.getLimits(user.id)).hideBadge) {
+        throw new billingService.UpgradeRequiredError('Removing the Monolenz badge is part of Pro.');
+      }
+      await prisma.profiles.update({ where: { id: user.id }, data: { hide_badge: hidden } });
+      return jsonSuccess({ hide_badge: hidden }, 'Preference saved');
     }
 
     if (method === 'GET' && segments.length === 2 && segments[1] === 'links') {
@@ -387,6 +430,7 @@ async function handleResumes(request: Request, method: string, segments: string[
 
     if (method === 'POST' && segments.length === 2 && segments[1] === 'tailor') {
       await consumeRateLimit('tailorPerUser', user.id);
+      await authService.requireVerifiedEmail(user.id);
       const body = resumeTailorSchema.parse(await readJson(request));
       const proposal = await resumeService.proposeTailor(id, body, context);
       return jsonSuccess(proposal, 'Tailor proposal generated');
@@ -402,6 +446,12 @@ async function handleResumes(request: Request, method: string, segments: string[
     if (method === 'POST' && segments.length === 2 && segments[1] === 'duplicate') {
       const resume = await resumeService.duplicateMine(id, context);
       return jsonSuccess(resume, 'Resume duplicated successfully', HTTP_STATUS_CODES.CREATED);
+    }
+
+    if (method === 'PUT' && segments.length === 2 && segments[1] === 'share') {
+      const { enabled } = resumeShareSchema.parse(await readJson(request));
+      const result = await resumeService.setShared(id, enabled, context);
+      return jsonSuccess(result, enabled ? 'Link created' : 'Link turned off');
     }
 
     if (method === 'GET' && segments.length === 2 && segments[1] === 'pdf') {

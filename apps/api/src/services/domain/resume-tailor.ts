@@ -63,6 +63,7 @@ function organizationFromData(data: Record<string, unknown>): string | null {
 export function compactResumeForLlm(detail: ResumeDetail) {
   return {
     resume_name: detail.name,
+    summary: detail.summary ?? null,
     header: {
       display_name: detail.header.display_name,
       location: detail.header.location ?? null,

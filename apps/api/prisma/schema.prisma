@@ -14,25 +14,57 @@ datasource db {
 }
 
 model users {
-  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email             String        @unique @db.VarChar(255)
-  password_hash     String
-  email_verified_at DateTime?     @db.Timestamptz(6)
-  role              String        @default("user") @db.VarChar(50)
-  created_at        DateTime?     @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime?     @default(now()) @db.Timestamptz(6)
-  auth_tokens       auth_tokens[]
-  profiles          profiles?
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email              String           @unique @db.VarChar(255)
+  password_hash      String
+  email_verified_at  DateTime?        @db.Timestamptz(6)
+  role               String           @default("user") @db.VarChar(50)
+  created_at         DateTime?        @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime?        @default(now()) @db.Timestamptz(6)
+  /// Part of every session token. Raising it signs the person out everywhere.
+  session_version    Int              @default(0)
+  stripe_customer_id String?          @unique @db.VarChar(255)
+  email_reminders    Boolean          @default(true)
+  auth_tokens        auth_tokens[]
+  profiles           profiles?
+  subscriptions      subscriptions?
+  usage_counters     usage_counters[]
+}
+
+/// Copy of the Stripe subscription, refreshed from Stripe on every webhook.
+model subscriptions {
+  user_id                String    @id @db.Uuid
+  stripe_subscription_id String    @unique @db.VarChar(255)
+  status                 String    @db.VarChar(32)
+  interval               String?   @db.VarChar(16)
+  current_period_end     DateTime? @db.Timestamptz(6)
+  cancel_at_period_end   Boolean   @default(false)
+  created_at             DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime  @default(now()) @db.Timestamptz(6)
+  users                  users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+/// How much of a metered feature someone used in a calendar month ("2026-12").
+model usage_counters {
+  user_id String @db.Uuid
+  feature String @db.VarChar(32)
+  period  String @db.VarChar(7)
+  count   Int    @default(0)
+  users   users  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([user_id, feature, period])
 }
 
 model auth_tokens {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  user_id    String   @db.Uuid
-  type       String   @db.VarChar(32)
-  token_hash String   @unique @db.VarChar(64)
-  expires_at DateTime @db.Timestamptz(6)
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id    String    @db.Uuid
+  type       String    @db.VarChar(32)
+  token_hash String    @unique @db.VarChar(64)
+  /// The address being confirmed, for "email_change" tokens.
+  new_email  String?   @db.VarChar(255)
+  expires_at DateTime  @db.Timestamptz(6)
   created_at DateTime? @default(now()) @db.Timestamptz(6)
-  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  users      users     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([user_id, type])
 }
@@ -67,6 +99,7 @@ model profiles {
   github_url          String?         @db.VarChar(500)
   portfolio_url       String?         @db.VarChar(500)
   theme               String?         @default("default") @db.VarChar(50)
+  hide_badge          Boolean         @default(false)
   created_at          DateTime?       @default(now()) @db.Timestamptz(6)
   updated_at          DateTime?       @default(now()) @db.Timestamptz(6)
   deleted_at          DateTime?       @db.Timestamptz(6)
@@ -75,6 +108,8 @@ model profiles {
   versions            versions[]
   resumes             resumes[]
   applications        applications[]
+  page_visits         page_visits[]
+  cover_letters       cover_letters[]
 }
 
 model link_platforms {
@@ -147,12 +182,16 @@ model resumes {
   name              String          @db.VarChar(255)
   template_id       String          @db.VarChar(50)
   source_version_id Int?
+  /// Set while the resume has a public link (/r/{share_slug}).
+  summary           String?
+  share_slug        String?         @unique @db.VarChar(32)
   created_at        DateTime?       @default(now()) @db.Timestamptz(6)
   updated_at        DateTime?       @default(now()) @db.Timestamptz(6)
   profiles          profiles        @relation(fields: [profile_id], references: [id], onDelete: Cascade)
   versions          versions?       @relation(fields: [source_version_id], references: [id], onDelete: SetNull)
   resume_blocks     resume_blocks[]
   applications      applications[]
+  cover_letters     cover_letters[]
 
   @@index([profile_id, created_at], map: "idx_resumes_profile")
 }
@@ -274,21 +313,24 @@ model block_work_experiences {
 }
 
 model applications {
-  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  profile_id   String    @db.Uuid
-  company      String    @db.VarChar(255)
-  role         String    @db.VarChar(255)
-  status       String    @default("saved") @db.VarChar(32)
-  job_url      String?   @db.VarChar(500)
-  location     String?   @db.VarChar(255)
-  resume_id    String?   @db.Uuid
-  applied_on   DateTime? @db.Date
-  follow_up_on DateTime? @db.Date
-  notes        String?
-  created_at   DateTime? @default(now()) @db.Timestamptz(6)
-  updated_at   DateTime? @default(now()) @db.Timestamptz(6)
-  profiles     profiles  @relation(fields: [profile_id], references: [id], onDelete: Cascade)
-  resume       resumes?  @relation(fields: [resume_id], references: [id], onDelete: SetNull)
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id    String          @db.Uuid
+  company       String          @db.VarChar(255)
+  role          String          @db.VarChar(255)
+  status        String          @default("saved") @db.VarChar(32)
+  job_url       String?         @db.VarChar(500)
+  location      String?         @db.VarChar(255)
+  resume_id     String?         @db.Uuid
+  applied_on    DateTime?       @db.Date
+  follow_up_on  DateTime?       @db.Date
+  /// The follow-up date we already emailed about.
+  reminded_on   DateTime?       @db.Date
+  notes         String?
+  created_at    DateTime?       @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime?       @default(now()) @db.Timestamptz(6)
+  profiles      profiles        @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  resume        resumes?        @relation(fields: [resume_id], references: [id], onDelete: SetNull)
+  cover_letters cover_letters[]
 
   @@index([profile_id, status], map: "idx_applications_profile_status")
   @@index([profile_id, follow_up_on], map: "idx_applications_profile_follow_up")
@@ -300,4 +342,34 @@ model rate_limits {
   reset_at DateTime @db.Timestamptz(6)
 
   @@index([reset_at], map: "idx_rate_limits_reset_at")
+}
+
+model cover_letters {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profile_id     String        @db.Uuid
+  title          String        @db.VarChar(255)
+  body           String
+  resume_id      String?       @db.Uuid
+  application_id String?       @db.Uuid
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime      @default(now()) @db.Timestamptz(6)
+  profiles       profiles      @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+  resumes        resumes?      @relation(fields: [resume_id], references: [id], onDelete: SetNull)
+  applications   applications? @relation(fields: [application_id], references: [id], onDelete: SetNull)
+
+  @@index([profile_id, updated_at], map: "idx_cover_letters_profile")
+}
+
+/// One row per visitor, page and day. visitor_hash is keyed with the day and the
+/// profile, so it cannot follow a person across days or profiles.
+model page_visits {
+  profile_id   String   @db.Uuid
+  /// "profile" for the public page, otherwise the id of a shared resume.
+  target       String   @db.VarChar(36)
+  day          DateTime @db.Date
+  visitor_hash String   @db.VarChar(64)
+  source       String?  @db.VarChar(100)
+  profiles     profiles @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+
+  @@id([profile_id, day, target, visitor_hash])
 }

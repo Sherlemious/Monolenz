@@ -39,6 +39,14 @@
       "types": "./dist/validation/application-schemas.d.ts",
       "import": "./dist/validation/application-schemas.js"
     },
+    "./validation/workspace-schemas": {
+      "types": "./dist/validation/workspace-schemas.d.ts",
+      "import": "./dist/validation/workspace-schemas.js"
+    },
+    "./entities/billing": {
+      "types": "./dist/entities/billing.d.ts",
+      "import": "./dist/entities/billing.js"
+    },
     "./entities/resume": {
       "types": "./dist/entities/resume.d.ts",
       "import": "./dist/entities/resume.js"
