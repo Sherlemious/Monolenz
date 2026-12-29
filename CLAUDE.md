@@ -45,7 +45,15 @@ pnpm dev              # tsup --watch (must run when editing types used by other 
 pnpm build            # tsup
 ```
 
-There are no automated tests currently.
+### Tests
+
+```bash
+pnpm --filter api test       # Vitest: services against a real, throwaway Postgres
+pnpm --filter web test       # Vitest: web unit tests
+pnpm --filter web build && pnpm --filter web test:e2e   # Playwright against the production build
+```
+
+API and e2e tests start their own Postgres (`apps/api/tests/database.ts`), or use `TEST_DATABASE_URL` as CI does. They refuse any non-local database: the `.env` files point at production. Browser tests need `pnpm --filter web exec playwright install chromium` once.
 
 ## Branch Policy
 
@@ -139,5 +147,6 @@ Cloudflare Workers only (no Vercel, no GCP/Docker). `apps/web` builds with `@ope
 - **No `del` method** — `ApiClient` uses `delete` (renamed from `del`).
 - **Versioning is immutable** — never mutate a version; always create a new one via `POST /api/v1/profiles/me/versions`.
 - **Auth** — email/password against Neon `users`; JWT cookie `ml_session`; API verifies with `AUTH_SECRET`.
+- **Rate limits** — `consumeRateLimit(name, subject)` with limits in `RATE_LIMITS` (`services/infrastructure/rate-limiter.ts`). Counters live in Postgres because Workers isolates share no memory.
 - **Styling** — Tailwind v4 + shadcn/ui components (`Button`, `Card`, `Input`, `Label`, `Badge` etc. from `@/components/ui/`).
 - **Path alias** — `@/` maps to `apps/web/` root.

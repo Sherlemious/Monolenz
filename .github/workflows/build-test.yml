@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
   PNPM_VERSION: '10.14.0'
 
 jobs:
@@ -181,43 +181,69 @@ jobs:
   test:
     name: Run Tests
     runs-on: ubuntu-latest
-    needs: [setup]
-    strategy:
-      matrix:
-        app: [api, web]
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: monolenz_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      # Throwaway service container. The tests refuse any database that is not local.
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/monolenz_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/monolenz_test
+      DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/monolenz_test
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: ${{ env.PNPM_VERSION }}
-
-      - name: Restore node_modules cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            node_modules
-            apps/*/node_modules
-            packages/*/node_modules
-          key: node-modules-${{ runner.os }}-${{ hashFiles('**/pnpm-lock.yaml') }}
-
-      - name: Install dependencies (if cache miss)
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run tests for ${{ matrix.app }}
-        run: |
-          if pnpm --filter=${{ matrix.app }} run test --if-present; then
-            echo "Tests passed for ${{ matrix.app }}"
-          else
-            echo "No tests found for ${{ matrix.app }}, skipping..."
-          fi
+      - name: Build shared packages
+        run: pnpm --filter "@monolenz/*" build
+
+      - name: Generate database client
+        run: pnpm --filter api exec prisma generate
+
+      - name: API tests
+        run: pnpm --filter api test
+
+      - name: Web unit tests
+        run: pnpm --filter web test
+
+      - name: Build web
+        run: pnpm --filter web build
+
+      - name: Install browser
+        run: pnpm --filter web exec playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: pnpm --filter web test:e2e
+
+      - name: Upload failure report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
 
   summary:
     name: Build Summary
@@ -248,7 +274,7 @@ jobs:
             echo "❌ Build: FAILED"
           fi
 
-          if [ "${{ needs.test.result }}" = "success" ] || [ "${{ needs.test.result }}" = "skipped" ]; then
+          if [ "${{ needs.test.result }}" = "success" ]; then
             echo "✅ Tests: PASSED"
           else
             echo "❌ Tests: FAILED"
@@ -256,9 +282,10 @@ jobs:
 
 
           # Check if any critical jobs failed
-          if [ "${{ needs.lint.result }}" = "failure" ] || \
-             [ "${{ needs.type-check.result }}" = "failure" ] || \
-             [ "${{ needs.build.result }}" = "failure" ]; then
+          if [ "${{ needs.lint.result }}" != "success" ] || \
+             [ "${{ needs.type-check.result }}" != "success" ] || \
+             [ "${{ needs.build.result }}" != "success" ] || \
+             [ "${{ needs.test.result }}" != "success" ]; then
             echo ""
             echo "❌ Build failed! Please fix the issues above."
             exit 1
