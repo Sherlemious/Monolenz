@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pdf } from '@react-pdf/renderer';
 import { ExternalLink, Loader2 } from 'lucide-react';
-import { ResumeDocument } from '@monolenz/resume-pdf';
+import { ResumeDocument, registerFonts } from '@monolenz/resume-pdf';
 import type { ResumeHeader, ResumeTemplateId, VersionBlockDetail } from '@monolenz/types/entities';
 import { Button } from '@/components/ui/button';
 
 interface ResumePreviewProps {
   templateId: ResumeTemplateId;
   header: ResumeHeader;
+  summary?: string | null;
   blocks: VersionBlockDetail[];
 }
 
@@ -31,10 +32,12 @@ function loadPdfJs(): Promise<PdfJs> {
   return pdfjsPromise;
 }
 
+registerFonts((file) => `/fonts/${file}`);
+
 const PAGE_GAP = 16;
 const PADDING = 24;
 
-export function ResumePreview({ templateId, header, blocks }: ResumePreviewProps) {
+export function ResumePreview({ templateId, header, summary, blocks }: ResumePreviewProps) {
   const [url, setUrl] = useState<string | null>(null);
   const [doc, setDoc] = useState<PdfDocument | null>(null);
   const [pageCount, setPageCount] = useState(0);
@@ -50,7 +53,9 @@ export function ResumePreview({ templateId, header, blocks }: ResumePreviewProps
     setRendering(true);
     const timer = window.setTimeout(async () => {
       try {
-        const blob = await pdf(<ResumeDocument templateId={templateId} header={header} blocks={blocks} />).toBlob();
+        const blob = await pdf(
+          <ResumeDocument templateId={templateId} header={header} summary={summary} blocks={blocks} />
+        ).toBlob();
         if (cancelled) return;
         const [lib, data] = await Promise.all([loadPdfJs(), blob.arrayBuffer()]);
         if (cancelled) return;
@@ -82,7 +87,7 @@ export function ResumePreview({ templateId, header, blocks }: ResumePreviewProps
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [templateId, header, blocks]);
+  }, [templateId, header, summary, blocks]);
 
   // Release the last document and blob URL on unmount.
   const latest = useRef({ url, doc });

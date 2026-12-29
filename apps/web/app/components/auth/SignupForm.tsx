@@ -7,6 +7,7 @@ import { signup, type AuthActionState as SignupActionState } from '@/app/(auth)/
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { LEGAL } from '@/lib/site';
 import { Button } from '@/components/ui/button';
 
 function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
@@ -61,6 +62,19 @@ export default function SignupForm() {
           </div>
 
           <SubmitButton label='Sign up' pendingLabel='Creating...' />
+          {LEGAL && (
+            <p className='text-[12px] text-muted-foreground'>
+              By signing up you accept the{' '}
+              <Link href='/terms' target='_blank' className='underline'>
+                terms
+              </Link>
+              . The{' '}
+              <Link href='/privacy' target='_blank' className='underline'>
+                privacy policy
+              </Link>{' '}
+              says what we do with your data.
+            </p>
+          )}
 
           <div className='mt-3 text-[13px] text-muted-foreground'>
             Already have an account?{' '}

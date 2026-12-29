@@ -1,3 +1,4 @@
+import { signWebhook } from './fake-services';
 import { PASSWORD, call, createAccount, expect, test, unique } from './fixtures';
 
 test('search returns public fields only', async ({ request }) => {
@@ -22,6 +23,24 @@ test('every private route needs a valid session', async ({ request }) => {
     ['GET', '/applications'],
     ['POST', '/applications'],
     ['DELETE', `/applications/${id}`],
+    ['GET', '/auth/account'],
+    ['PUT', '/auth/account'],
+    ['GET', '/auth/export'],
+    ['POST', '/auth/change-email'],
+    ['POST', '/auth/resend-verification'],
+    ['POST', '/auth/sign-out-everywhere'],
+    ['GET', '/billing'],
+    ['POST', '/billing/checkout'],
+    ['POST', '/billing/portal'],
+    ['POST', '/billing/sync'],
+    ['GET', '/cover-letters'],
+    ['POST', '/cover-letters/generate'],
+    ['GET', `/cover-letters/${id}/pdf`],
+    ['POST', '/import/text'],
+    ['POST', '/import/json-resume'],
+    ['GET', '/insights'],
+    ['PUT', '/profiles/me/badge'],
+    ['PUT', `/resumes/${id}/share`],
   ] as const;
   for (const [method, path] of routes) {
     for (const token of ['', 'garbage']) {
@@ -69,4 +88,17 @@ test('sign-ups from one address are limited', async ({ request }) => {
     request.post('/api/v1/auth/register', { data: { email: `${unique('bulk')}@example.com`, password: PASSWORD } });
   for (let i = 0; i < 10; i++) expect((await register()).status()).toBeLessThan(300);
   expect((await register()).status()).toBe(429);
+});
+
+test('webhooks need a valid signature, and internal jobs their secret', async ({ request }) => {
+  const payload = JSON.stringify({ type: 'invoice.paid', data: { object: {} } });
+  const post = (signature: string) =>
+    request.post('/api/v1/billing/webhook', { data: payload, headers: { 'stripe-signature': signature } });
+  expect((await post(signWebhook(payload, 'wrong'))).status()).toBe(400);
+  expect((await post(signWebhook(payload))).status()).toBe(200);
+
+  const run = (secret: string) =>
+    request.post('/api/v1/internal/daily', { headers: { authorization: `Bearer ${secret}` } });
+  expect((await run('wrong')).status()).toBe(404);
+  expect((await run('e2e-cron')).status()).toBe(200);
 });

@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "monolenz",
-  "main": ".open-next/worker.js",
+  "main": "worker.mjs",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // Production hostname (Workers Custom Domain; Cloudflare manages its DNS record + cert).
@@ -25,6 +25,8 @@
       "service": "monolenz"
     }
   ],
+  // Follow-up reminders and clean-up (worker.mjs). Once a day: the reminder job sends what is due today.
+  "triggers": { "crons": ["0 7 * * *"] },
   "images": {
     "binding": "IMAGES"
   },
@@ -32,7 +34,9 @@
     "NEXT_PUBLIC_SITE_URL": "https://monolenz.sherlemious.com"
   },
   // Secrets (set with `wrangler secret put`): AUTH_SECRET, plus optional
-  // RESEND_API_KEY, AUTH_FROM_EMAIL, AI_API_KEY, AI_BASE_URL, AI_MODEL.
+  // RESEND_API_KEY, AUTH_FROM_EMAIL (email), AI_API_KEY, AI_BASE_URL, AI_MODEL (AI),
+  // CRON_SECRET (daily job), STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY,
+  // STRIPE_PRICE_YEARLY, STRIPE_AUTOMATIC_TAX (billing). README.md, "Going live", explains each.
   "observability": {
     "enabled": true
   }

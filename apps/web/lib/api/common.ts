@@ -61,6 +61,9 @@ export function describeApiError(
     const firstFieldError = Object.values(fieldErrors)[0];
     if (err.status === 401) return { message: 'Your session has expired. Please sign in again.', fieldErrors };
     if (err.status === 429) return { message: 'Too many attempts. Wait a moment and try again.', fieldErrors };
+    // 502 and 503 are written by our own services for people; other server errors are not.
+    const explained = err.status === 502 || err.status === 503;
+    if (explained && typeof body.message === 'string' && body.message) return { message: body.message, fieldErrors };
     if (err.isServerError() || err.status === 0) return { message: fallback, fieldErrors };
     if (firstFieldError) return { message: firstFieldError, fieldErrors };
     if (typeof body.message === 'string' && body.message) return { message: body.message, fieldErrors };

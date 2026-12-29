@@ -96,6 +96,10 @@ GET  /health
 
 **Repository pattern:** `src/repositories/base.repository.ts` provides base CRUD. Block repositories follow a factory pattern in `src/repositories/blocks/`. Services in `src/services/` contain domain logic; controllers in `src/controllers/` handle HTTP only.
 
+**Production API:** `/api/v1` is served by `apps/web/lib/server-api/handle-v1.ts` and `handle-workspace.ts`, which call the services exported from `api/core`. Express is for local development only and does not have the newer endpoints (account, billing, sharing, visits, insights, import, cover letters, daily job). Add new endpoints to the Next.js handlers.
+
+**Plans:** `PLAN_LIMITS` in `packages/types`; `billing.service.ts` decides the plan, and AI calls go through `withAiAllowance`. Without Stripe settings everyone has Pro limits. Prices are read from Stripe, never hard-coded.
+
 **DB:** Neon PostgreSQL (project `restless-tooth-10203696`) via Prisma with `@prisma/adapter-pg`. `config/prisma.ts` exports `prisma` as a proxy onto a request-scoped client (`runWithPrisma`) — on Cloudflare Workers a client must not outlive its request. Migrations use `DATABASE_URL_UNPOOLED`. Users, sessions tokens, profiles, and blocks all live in the same database. Versions are immutable — edits always create a new version via the batch update endpoint. `blocks` table deduplicates by `content_hash`.
 
 ### Web (`apps/web`)
@@ -116,6 +120,8 @@ const profileApi = useMemo(() => createProfileApi(client), [client]);
 `useApiClient()` (`lib/hooks/useApiClient.ts`) calls `createBrowserApiClient()` which reads the JWT from the httpOnly session cookie via `/api/auth/session`. For server components, use `lib/api/server.ts`.
 
 **State management:** Zustand + immer in `lib/stores/profile-editor-store.ts`. The store tracks `DraftBlock[]` with statuses `unchanged | created | modified | deleted`. `getChangeset()` returns the diff for the batch update payload. Key selectors: `useSelectedBlock()`, `useVisibleBlocks()`, `useBlocksByCategory()`, `useHasUnsavedChanges()`.
+
+**Legal pages:** `/privacy`, `/terms` and `/imprint` render only when `LEGAL` in `lib/site.ts` is configured. The privacy page describes what the code does: update it when that changes.
 
 **Block editor:** `BlockEditor.tsx` uses sidebar category navigation (never expose "block" terminology to users — use category names). `BlockFormFields.tsx` renders the form for each of the 8 block types.
 
@@ -140,7 +146,7 @@ When editing `packages/types`, run `pnpm dev` there (or `pnpm build`) before the
 
 ### Deployment
 
-Cloudflare Workers only (no Vercel, no GCP/Docker). `apps/web` builds with `@opennextjs/cloudflare` (`pnpm --filter web deploy`, config in `apps/web/wrangler.jsonc`); DB via the `HYPERDRIVE` binding. All `/api/v1` traffic, including server-side calls from pages/actions, goes through `lib/server-api/dispatch.ts` (`serverFetch` runs them in-process — never self-fetch over HTTP). OpenNext bundles every `.env*` file, so runtime secrets go in `wrangler secret put`; `build:worker` enforces this.
+Cloudflare Workers only (no Vercel, no GCP/Docker). `apps/web` builds with `@opennextjs/cloudflare` (`pnpm --filter web deploy`, config in `apps/web/wrangler.jsonc`); DB via the `HYPERDRIVE` binding. All `/api/v1` traffic, including server-side calls from pages/actions, goes through `lib/server-api/dispatch.ts` (`serverFetch` runs them in-process — never self-fetch over HTTP). The Worker entry is `apps/web/worker.mjs`, which adds the daily cron job. OpenNext bundles every `.env*` file, so runtime secrets go in `wrangler secret put`; `build:worker` enforces this.
 
 ## Key Conventions
 

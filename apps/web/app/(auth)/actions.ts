@@ -88,3 +88,24 @@ export async function updatePassword(_prevState: AuthActionState, formData: Form
   revalidatePath('/', 'layout');
   redirect('/login');
 }
+
+/** Runs on a button press, not on page load: mail scanners open links and would use up the token. */
+async function redeemEmailToken(route: 'verify-email' | 'confirm-email', formData: FormData): Promise<AuthActionState> {
+  const token = String(formData.get('token') || '');
+  if (!token) return { error: 'This link is incomplete. Open it again from the email.' };
+  const { ok, body } = await apiRequest<AuthPayload>(`/api/v1/auth/${route}`, {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
+  if (!ok) return { error: errorMessage(body, 'This link did not work. Please try again.') };
+  revalidatePath('/', 'layout');
+  return { success: 'done' };
+}
+
+export async function verifyEmail(_prevState: AuthActionState, formData: FormData): Promise<AuthActionState> {
+  return redeemEmailToken('verify-email', formData);
+}
+
+export async function confirmEmailChange(_prevState: AuthActionState, formData: FormData): Promise<AuthActionState> {
+  return redeemEmailToken('confirm-email', formData);
+}

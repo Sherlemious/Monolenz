@@ -1,5 +1,13 @@
 import posthog from 'posthog-js';
 
+/**
+ * Addresses can hold secrets (reset and confirmation tokens) or a private resume link, and
+ * neither belongs in analytics.
+ */
+export const cleanUrl = (url: string) => url.replace(/[?#].*$/, '').replace(/(\/r\/)[^/]+/, '$1…');
+
+const URL_PROPERTIES = ['$current_url', '$pathname', '$referrer', '$initial_current_url', '$initial_referrer'];
+
 export const initPostHog = () => {
   if (typeof window === 'undefined') {
     return;
@@ -25,7 +33,17 @@ export const initPostHog = () => {
       capture_pageview: false, // We'll handle this manually in Next.js
       capture_pageleave: true,
       disable_session_recording: true,
-      persistence: 'localStorage',
+      // Nothing is kept on the visitor's device, so there is nothing to ask consent for.
+      persistence: 'memory',
+      autocapture: false,
+      before_send: (event) => {
+        for (const properties of [event?.properties, event?.$set, event?.$set_once]) {
+          for (const key of URL_PROPERTIES) {
+            if (typeof properties?.[key] === 'string') properties[key] = cleanUrl(properties[key]);
+          }
+        }
+        return event;
+      },
       respect_dnt: true,
       loaded: (posthog) => {
         if (process.env.NODE_ENV === 'development') {

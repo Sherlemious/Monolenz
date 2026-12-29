@@ -11,6 +11,8 @@ import {
   History,
   FileText,
   Briefcase,
+  ChartNoAxesColumn,
+  Mail,
   LogOut,
   Menu,
   Settings,
@@ -41,7 +43,9 @@ const NAV_ITEMS = [
   { href: '/dashboard/profile/edit', label: 'Editor', icon: Pencil },
   { href: '/dashboard/profile/history', label: 'History', icon: History },
   { href: '/dashboard/resumes', label: 'Resumes', icon: FileText },
+  { href: '/dashboard/letters', label: 'Cover letters', icon: Mail },
   { href: '/dashboard/applications', label: 'Applications', icon: Briefcase },
+  { href: '/dashboard/insights', label: 'Insights', icon: ChartNoAxesColumn },
 ];
 
 interface UserInfo {
@@ -173,7 +177,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             <DropdownMenuItem asChild>
               <Link href='/dashboard/settings' onClick={onNavigate}>
                 <Settings className='size-4' />
-                Account
+                Settings
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>

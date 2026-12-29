@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { jwtVerify } from 'jose';
-import { SESSION_COOKIE, payloadToUser } from '@/lib/auth/session';
+import { SESSION_COOKIE, clearSessionCookie, payloadToUser } from '@/lib/auth/session';
 
 export async function GET() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -15,4 +15,10 @@ export async function GET() {
   } catch {
     return NextResponse.json({ token: null, user: null }, { status: 401 });
   }
+}
+
+/** Used when the API says this session has ended; signing out by hand goes through the server action. */
+export async function DELETE() {
+  await clearSessionCookie();
+  return new NextResponse(null, { status: 204 });
 }

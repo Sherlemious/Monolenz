@@ -14,11 +14,7 @@ import { createResumeApi } from '@/lib/api/resumes';
 import { createProfileApi } from '@/lib/api/profile';
 import { triggerBlobDownload } from '@/app/components/resumes/blockLabels';
 import { ApiError } from '@/lib/api/common';
-
-const TEMPLATE_LABELS: Record<string, string> = {
-  professional: 'Professional',
-  jake: 'Jake',
-};
+import { templateLabel } from '@/lib/resume/templates';
 
 export default function ResumesPage() {
   const router = useRouter();
@@ -146,7 +142,8 @@ export default function ResumesPage() {
                 <div className='flex-1 min-w-0'>
                   <div className='flex items-center gap-2 flex-wrap'>
                     <h2 className='text-sm font-semibold truncate'>{resume.name}</h2>
-                    <Badge variant='secondary'>{TEMPLATE_LABELS[resume.template_id] ?? resume.template_id}</Badge>
+                    <Badge variant='secondary'>{templateLabel(resume.template_id)}</Badge>
+                    {resume.share_slug && <Badge variant='info'>Shared</Badge>}
                   </div>
                   <p className='text-xs text-muted-foreground mt-1'>
                     Updated {new Date(resume.updated_at).toLocaleDateString()}

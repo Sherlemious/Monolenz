@@ -2,7 +2,18 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, Briefcase, Check, Copy, FileText, History, Pencil, Printer } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Briefcase,
+  Check,
+  Copy,
+  FileText,
+  History,
+  Pencil,
+  Printer,
+  Upload,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import type { Application, Profile, VersionBlockDetail, VersionSummary } from '@monolenz/types/entities';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
@@ -197,6 +208,22 @@ export default function DashboardPage() {
             <Stat label='Hidden' value={hiddenCount} />
           </dl>
         </section>
+
+        {blocks.length < 3 && (
+          <section className='flex flex-col gap-3 rounded-xl border border-dashed p-5 sm:flex-row sm:items-center sm:justify-between'>
+            <div>
+              <h2 className='text-sm font-semibold'>Already have a resume?</h2>
+              <p className='text-[13px] text-muted-foreground'>
+                Upload it and check what we read, instead of typing it.
+              </p>
+            </div>
+            <Button variant='outline' asChild>
+              <Link href='/dashboard/profile/import'>
+                <Upload className='size-3.5' /> Import a resume
+              </Link>
+            </Button>
+          </section>
+        )}
 
         <div className='grid gap-4 md:grid-cols-3'>
           {/* Sections overview */}

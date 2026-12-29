@@ -70,15 +70,7 @@ const nextConfig = {
   transpilePackages: ['api', '@monolenz/resume-pdf'],
 
   // External packages that should not be bundled for server components
-  serverExternalPackages: [
-    'jose',
-    '@prisma/client',
-    '.prisma/client',
-    'bcryptjs',
-    'winston',
-    '@react-pdf/renderer',
-    'openai',
-  ],
+  serverExternalPackages: ['jose', '@prisma/client', '.prisma/client', 'bcryptjs', 'winston', '@react-pdf/renderer'],
 
   webpack: (config) => {
     config.resolve.alias.canvas = false;

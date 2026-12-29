@@ -1,4 +1,3 @@
-import OpenAI from 'openai';
 import { HTTP_STATUS_CODES } from '@monolenz/types/api';
 import { Logger } from '../../utils/logger';
 import { ServiceError } from '../base.service';
@@ -36,33 +35,31 @@ function getConfig() {
 export async function completeJson(request: LlmJsonRequest): Promise<unknown> {
   const { apiKey, baseURL, model } = getConfig();
   const timeoutMs = request.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const client = new OpenAI({
-    apiKey,
-    baseURL,
-    timeout: timeoutMs,
-    maxRetries: 0,
-    // Outside Workers the package would pick its own HTTP client.
-    fetch: (url, init) => globalThis.fetch(url as never, init as never) as never,
-  });
-
-  let completion: OpenAI.Chat.Completions.ChatCompletion;
+  let completion: { choices?: { message?: { content?: string | null } }[] };
   try {
-    completion = await client.chat.completions.create({
-      model,
-      temperature: 0.3,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: request.system },
-        { role: 'user', content: request.user },
-      ],
+    const response = await fetch(`${baseURL.replace(/\/$/, '')}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: request.system },
+          { role: 'user', content: request.user },
+        ],
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
+    if (!response.ok) throw new Error(`${response.status} ${(await response.text()).slice(0, 500)}`);
+    completion = (await response.json()) as typeof completion;
   } catch (error) {
     // The provider's message can name our account or model, so it goes to the log only.
     logger.error('AI request failed', { error: error as Error });
     throw new ServiceError('The AI service did not answer. Please try again.', null, HTTP_STATUS_CODES.BAD_GATEWAY);
   }
 
-  const content = completion.choices[0]?.message?.content?.trim();
+  const content = completion.choices?.[0]?.message?.content?.trim();
   if (!content) {
     throw new ServiceError('AI returned an empty response', null, HTTP_STATUS_CODES.BAD_GATEWAY);
   }

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LEGAL } from '@/lib/site';
 import { MonolenzLockup } from '@/components/brand/Logo';
 
 export default function LandingFooter() {
@@ -25,6 +26,19 @@ export default function LandingFooter() {
           <Link href='/signup' className='hover:text-foreground transition-colors'>
             Sign up
           </Link>
+          {LEGAL && (
+            <>
+              <Link href='/privacy' className='hover:text-foreground transition-colors'>
+                Privacy
+              </Link>
+              <Link href='/terms' className='hover:text-foreground transition-colors'>
+                Terms
+              </Link>
+              <Link href='/imprint' className='hover:text-foreground transition-colors'>
+                Imprint
+              </Link>
+            </>
+          )}
         </nav>
       </div>
       <div className='mx-auto max-w-[1200px] px-4 sm:px-6 pb-10 font-mono text-[11px] text-fg-subtle'>

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import { FAKE_ORIGIN, WEBHOOK_SECRET, startFakeServices } from './fake-services';
 import { startTestDatabase } from '../../api/tests/database';
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +25,7 @@ export default async function globalSetup() {
   if (await isUp()) throw new Error(`Port ${PORT} is already in use.`);
 
   const database = await startTestDatabase();
+  const services = await startFakeServices();
   const nextCli = createRequire(import.meta.url).resolve('next/dist/bin/next');
   const server = spawn(process.execPath, [nextCli, 'start', '--port', String(PORT)], {
     cwd: webDir,
@@ -38,7 +40,15 @@ export default async function globalSetup() {
       AUTH_SECRET: 'e2e-secret-that-is-at-least-32-characters',
       NEXT_PUBLIC_API_URL: '',
       RESEND_API_KEY: '',
-      AI_API_KEY: '',
+      AI_API_KEY: 'test',
+      AI_BASE_URL: `${FAKE_ORIGIN}/ai`,
+      NEXT_PUBLIC_SITE_URL: ORIGIN,
+      CRON_SECRET: 'e2e-cron',
+      STRIPE_SECRET_KEY: 'sk_test',
+      STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
+      STRIPE_PRICE_MONTHLY: 'price_m',
+      STRIPE_PRICE_YEARLY: 'price_y',
+      STRIPE_API_BASE: FAKE_ORIGIN,
     },
   });
 
@@ -48,6 +58,7 @@ export default async function globalSetup() {
       server.kill();
       await exited;
     }
+    services.close();
     await database.stop();
   };
 

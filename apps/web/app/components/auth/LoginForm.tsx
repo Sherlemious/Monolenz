@@ -20,7 +20,7 @@ function SubmitButton({ label }: { label: string }) {
 
 const initialState: AuthActionState = {};
 
-export default function LoginForm() {
+export default function LoginForm({ notice }: { notice?: string }) {
   const [state, formAction] = useActionState(login, initialState);
 
   return (
@@ -30,6 +30,9 @@ export default function LoginForm() {
         <CardDescription>Welcome back</CardDescription>
       </CardHeader>
       <CardContent className='px-0 pb-0'>
+        {notice && !state?.error && (
+          <p className='mb-4 rounded-md border bg-secondary px-3 py-2 text-[13px]'>{notice}</p>
+        )}
         {state?.error && (
           <div
             role='alert'

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -9,10 +9,11 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { useApiClient } from '@/lib/hooks/useApiClient';
 import { describeApiError } from '@/lib/api/common';
 import { signOut } from '@/app/actions/auth';
+import { AccountSections } from '@/app/components/settings/AccountSections';
+import { PlanSection } from '@/app/components/settings/PlanSection';
 
 export default function SettingsPage() {
   const client = useApiClient();
-  const [email, setEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -20,19 +21,6 @@ export default function SettingsPage() {
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch('/api/auth/session', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { user?: { email?: string } } | null) => {
-        if (!cancelled) setEmail(data?.user?.email ?? '');
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,18 +65,17 @@ export default function SettingsPage() {
 
   return (
     <div className='h-full overflow-y-auto'>
-      <PageHeader title='Account' description='The email you sign in with, and the password that protects it.' />
+      <PageHeader title='Settings' description='Your plan, how you sign in, and your data.' />
 
       <div className='px-6 md:px-10 pb-12 max-w-xl space-y-8'>
-        <section className='rounded-xl border bg-card p-5'>
-          <h2 className='text-sm font-semibold'>Email</h2>
-          <p className='mt-1 text-[13px] text-muted-foreground'>{email || 'Loading…'}</p>
-        </section>
+        <PlanSection client={client} />
+        <AccountSections client={client} />
 
         <section className='rounded-xl border bg-card p-5'>
           <h2 className='text-sm font-semibold'>Change password</h2>
           <p className='mt-1 text-[13px] text-muted-foreground'>
-            Use at least 8 characters, with upper and lower case, a number, and a symbol.
+            Use at least 8 characters, with upper and lower case, a number, and a symbol. Other devices will be signed
+            out.
           </p>
           <form className='mt-4 space-y-4' onSubmit={handleSubmit}>
             <div className='space-y-1.5'>
@@ -132,7 +119,8 @@ export default function SettingsPage() {
         <section className='rounded-xl border border-danger-border bg-card p-5'>
           <h2 className='text-sm font-semibold'>Delete account</h2>
           <p className='mt-1 text-[13px] text-muted-foreground'>
-            This removes your profile, resumes, applications, and history. It cannot be undone.
+            This removes your profile, resumes, cover letters, applications, and history, and ends your subscription. It
+            cannot be undone.
           </p>
           <form className='mt-4 space-y-4' onSubmit={handleDelete}>
             <div className='space-y-1.5'>

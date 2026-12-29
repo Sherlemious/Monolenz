@@ -59,8 +59,22 @@ test('dashboard pages fit a phone @mobile', async ({ page, request }) => {
   const account = await createAccount(request);
   await signIn(page, account);
   await expect(page).toHaveURL(/\/dashboard/);
-  await call(request, account, 'POST', '/resumes', { name: 'Backend' });
-  for (const path of ['', '/profile', '/profile/edit', '/profile/history', '/resumes', '/applications', '/settings']) {
+  const resume = (await call(request, account, 'POST', '/resumes', { name: 'Backend' })).body.data.id;
+  const letter = (await call(request, account, 'POST', '/cover-letters', { title: 'Letter' })).body.data.id;
+  for (const path of [
+    '',
+    '/profile',
+    '/profile/edit',
+    '/profile/history',
+    '/profile/import',
+    '/resumes',
+    `/resumes/${resume}`,
+    '/letters',
+    `/letters/${letter}`,
+    '/applications',
+    '/insights',
+    '/settings',
+  ]) {
     await page.goto(`/dashboard${path}`);
     await expect(page.getByRole('heading').first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

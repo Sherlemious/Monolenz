@@ -278,7 +278,8 @@ function describe(type: string, d: Data): { title: string; subtitle?: string; me
 function SkillsList({ items, showHidden }: { items: VersionBlockDetail[]; showHidden: boolean }) {
   const groups = new Map<string, VersionBlockDetail[]>();
   for (const b of items) {
-    const cat = str(dataOf(b).category) || 'Other';
+    const label = str(dataOf(b).category) || 'Other';
+    const cat = label.charAt(0).toUpperCase() + label.slice(1);
     groups.set(cat, [...(groups.get(cat) ?? []), b]);
   }
   return (

@@ -8,6 +8,19 @@ interface LogContext {
   [key: string]: unknown;
 }
 
+/** Errors have no enumerable fields, so without this they are logged as `{}`. */
+function describeError(error: unknown, depth = 0): unknown {
+  if (!(error instanceof Error)) return error;
+  const { code, cause } = error as Error & { code?: unknown };
+  return {
+    name: error.name,
+    message: error.message,
+    ...(code === undefined ? {} : { code }),
+    ...(depth === 0 ? { stack: error.stack } : {}),
+    ...(cause === undefined || depth > 3 ? {} : { cause: describeError(cause, depth + 1) }),
+  };
+}
+
 export class Logger {
   private logger: winston.Logger;
 
@@ -42,11 +55,17 @@ export class Logger {
   }
 
   error(message: string, context?: LogContext & { error?: Error }) {
-    this.logger.error(message, context);
+    this.logger.error(
+      message,
+      context && 'error' in context ? { ...context, error: describeError(context.error) } : context
+    );
   }
 
   warn(message: string, context?: LogContext) {
-    this.logger.warn(message, context);
+    this.logger.warn(
+      message,
+      context && 'error' in context ? { ...context, error: describeError(context.error) } : context
+    );
   }
 
   debug(message: string, context?: LogContext) {

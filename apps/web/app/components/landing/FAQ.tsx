@@ -8,7 +8,7 @@ const faqs = [
   },
   {
     q: 'How do I get a resume out of it?',
-    a: 'Compose a named resume from your profile, pick a template, and download a PDF. You can also print your public page. When you send one, log the role under Applications so the follow-up stays next to the resume.',
+    a: 'Compose a named resume from your profile, pick a template, and download a PDF or share a link. When you send one, log the role under Applications so the follow-up stays next to the resume.',
   },
   {
     q: 'Can I keep some things private?',
@@ -19,8 +19,16 @@ const faqs = [
     a: 'Each save creates a new version. Previous versions are never overwritten, and your public page shows the latest one.',
   },
   {
-    q: 'Is it really free?',
-    a: 'The profile, public page, resumes, history, and application tracker are free. Custom domains and extra public pages are planned and not billed yet. Resume tailoring runs when an AI key is configured for the deployment.',
+    q: 'Do I have to type everything in again?',
+    a: 'No. Import a JSON Resume file, or upload a PDF or Word document where AI import is available. You check every entry before it is saved.',
+  },
+  {
+    q: 'Can I leave and take my data with me?',
+    a: 'Yes. Export your profile as JSON Resume, download everything you have entered as one file, or delete your account in Settings at any time.',
+  },
+  {
+    q: 'Which languages can a resume be in?',
+    a: 'Resume PDFs support Latin, Cyrillic, Greek and Arabic letters. Chinese, Japanese, Korean, Hebrew and Indic scripts are not supported yet, and the layout always reads from left to right.',
   },
 ];
 

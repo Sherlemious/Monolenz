@@ -83,18 +83,14 @@ docs/bugfix/installation-steps
 
 ### Main Branches
 
-- `main` - Production ready code
-- `stage` - Staging environment for testing
+- `main` - Production. The only long-lived branch; every push to it is deployed.
 
 ### Branching Flow
 
-Use a staging-first flow:
+1. Create a short-lived feature branch from `main`
+2. Run the checks and tests, then open a PR into `main`
 
-1. Create a short-lived feature branch from `stage`
-2. Open a PR into `stage` for integration and verification
-3. Promote tested changes from `stage` to `main` via PR
-
-`dev` is being phased out and should not be used as a long-lived integration branch.
+`stage` and `dev` are retired.
 
 ## Component Guidelines
 
@@ -301,9 +297,9 @@ Refs #125
 ### Creating Branches
 
 ```bash
-# Create from stage branch
-git checkout stage
-git pull origin stage
+# Create from main
+git checkout main
+git pull origin main
 git checkout -b frontend/feature/user-profile
 
 # Work and commit
@@ -314,13 +310,13 @@ git push -u origin frontend/feature/user-profile
 
 ### Pull Request Flow
 
-1. **Create branch** from `stage`
+1. **Create branch** from `main`
 2. **Make changes** and commit following conventions
-3. **Push branch** and open PR to `stage`
+3. **Push branch** and open PR to `main`
 4. **Request review** from team members
 5. **Address feedback** and update commits if needed
 6. **After approval**, merge and delete branch
-7. **Release flow**: `stage` → `main`
+7. **Release**: a merge into `main` is deployed
 
 ### Branch Cleanup
 

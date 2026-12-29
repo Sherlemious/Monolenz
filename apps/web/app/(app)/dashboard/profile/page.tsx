@@ -13,7 +13,7 @@ import { useApiClient } from '@/lib/hooks/useApiClient';
 import { createProfileApi } from '@/lib/api/profile';
 import { Button } from '@/components/ui/button';
 import { OnboardingWizard } from '@/app/components/onboarding/OnboardingWizard';
-import { ArrowUpRight, Download } from 'lucide-react';
+import { ArrowUpRight, Download, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { triggerBlobDownload } from '@/app/components/resumes/blockLabels';
 import { toJsonResume } from '@/lib/export/json-resume';
@@ -132,6 +132,12 @@ function ProfileOverview({ profile, blocks }: { profile: Profile; blocks: Versio
         }
         actions={
           <>
+            <Button variant='outline' asChild>
+              <Link href='/dashboard/profile/import'>
+                <Upload className='size-3.5' />
+                Import
+              </Link>
+            </Button>
             <Button
               variant='outline'
               onClick={handleExport}

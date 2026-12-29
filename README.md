@@ -2,24 +2,28 @@
 
 **Write once. Publish everywhere.** One source of truth for your professional identity.
 
-Monolenz is an open-source profile builder: create a structured professional profile, share it at `/{username}`, hide entries you are not ready to show, and export named resume PDFs.
+Monolenz is an open-source profile builder for job seekers: keep one structured professional profile, publish it at `/{username}`, and turn it into tailored resumes and cover letters.
 
 ## What works today
 
-- Email signup, login, password reset, signed-in password change, and account deletion (JWT sessions stored in Neon)
-- Username onboarding and profile info (bio, links, picture URL, themes)
-- Content editor for 8 types: work, education, skills, projects, certifications, languages, volunteer, awards
-- Immutable versioned saves (edits create a new snapshot; blocks are deduplicated by content hash)
-- Public page at `/{username}` with copy-link and Print / Save as PDF
-- Named resume variants with Professional and Jake templates, plus server-side PDF export
-- AI resume tailoring when `AI_API_KEY` is set: propose a job-specific version, review it, then save it
-- Job application tracking, linked to the resume you sent, with follow-up dates
-- Per-entry public/hidden visibility
-- Full version history, including preview and restore
+- **Account**: email signup and login, email confirmation, password reset, change of password and email, sign out everywhere, download of all data, account deletion
+- **Profile**: 8 types of entries (work, education, skills, projects, certifications, languages, volunteer, awards), hidden entries, themes, full version history with preview and restore
+- **Import**: PDF, Word, text (needs AI) or JSON Resume (does not), always reviewed before saving; export as JSON Resume
+- **Resumes**: four templates, server-side PDF, summary, keyword check against a job post, public share links that can be turned off
+- **AI** (optional): resume tailoring, cover letter drafts, resume import
+- **Cover letters**: written by hand or drafted, exported as PDF with the resume's header
+- **Applications**: tracker linked to resumes, follow-up dates with email reminders, CSV export
+- **Insights**: visits to the public page and shared resumes, without cookies
+- **Plans** (optional): Free and Pro through Stripe. Until Stripe is configured, everyone has the Pro limits.
 
-## Roadmap (not shipped)
+Limits per plan are `PLAN_LIMITS` in `packages/types/src/entities/billing.ts`; prices are read from Stripe.
 
-OAuth, billing, multiple public pages, and custom domains.
+## Known limits
+
+- Resume PDFs cover Latin, Cyrillic, Greek and Arabic letters. Hebrew, Chinese, Japanese, Korean, Thai and Indic scripts are missing. The page layout is always left to right and section headings are in English.
+- Scanned PDFs cannot be imported, because there is no text recognition.
+- Accounts, billing, sharing, insights, import and cover letters exist only in the Next.js API (`apps/web/lib/server-api`), not in the local Express server.
+- Not built: sign-in with Google and the like, several public pages, custom domains.
 
 ## Tech Stack
 
@@ -27,7 +31,6 @@ OAuth, billing, multiple public pages, and custom domains.
 - **Backend**: Express.js, TypeScript (local development)
 - **Database**: Neon PostgreSQL with Prisma ORM
 - **Authentication**: Email/password + JWT (own `users` table)
-- **Storage**: AWS S3
 - **Styling**: Tailwind CSS v4, shadcn/ui
 - **Package Manager**: pnpm
 - **Monorepo**: Turborepo
@@ -59,17 +62,14 @@ monolenz/
 │       ├── prisma/
 │       │   ├── migrations/    # Database migrations
 │       │   └── seed/          # Database seeding
-│       ├── tests/             # Test files
-│       │   ├── unit/
-│       │   ├── integration/
-│       │   └── helpers/
+│       ├── tests/             # Vitest, against a throwaway Postgres
 │       └── package.json
 ├── packages/
 │   ├── eslint-config/         # Shared ESLint configurations
 │   ├── typescript-config/     # Shared TypeScript configurations
 │   ├── types/                 # Shared TypeScript types and interfaces
-│   ├── shared/                # Shared utilities and configurations
-│   └── config/                # Shared configuration files
+│   ├── resume-pdf/            # Resume and cover letter PDFs (@react-pdf)
+│   └── shared/                # Shared utilities and configurations
 ├── tools/                     # Build tools and scripts
 ├── docs/                      # Documentation
 ├── turbo.json                 # Turborepo configuration
@@ -110,11 +110,34 @@ pnpm dev
 
 `apps/web` is built with [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare) and deployed as the `monolenz` Worker (`apps/web/wrangler.jsonc`). Postgres is reached through the `HYPERDRIVE` binding (Cloudflare Hyperdrive in front of Neon) with `pg` + `@prisma/adapter-pg`, and a Prisma client is created per request.
 
-- **CI:** `.github/workflows/deploy-cloudflare.yml` — `main` runs migrations then deploys; `stage` uploads a preview version. Needs repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, and vars `NEXT_PUBLIC_*`.
-- **Runtime secrets** live on the Worker: `pnpm --filter web exec wrangler secret put AUTH_SECRET` (also `RESEND_API_KEY`, `AUTH_FROM_EMAIL`, `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`).
+- **CI:** `.github/workflows/deploy-cloudflare.yml` runs the database migrations and then deploys, on every push to `main`. It needs the repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, and the `NEXT_PUBLIC_*` variables.
+- **Runtime secrets** live on the Worker: `pnpm --filter web exec wrangler secret put AUTH_SECRET`. The others are listed under [Going live](#going-live).
 - **Never put secrets in `.env*` files for a Worker build** — OpenNext embeds every `.env*` file in the bundle. `pnpm build:worker` refuses to run while it finds any; deploy from CI or move local env files aside.
 - **Windows:** the build needs symlinks — use `apps/web/scripts/docker-build.sh` (Docker; usage in its header), WSL, or CI.
 - Local Worker run: `cp apps/web/.dev.vars.example apps/web/.dev.vars`, set `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE`, then `pnpm --filter web preview`.
+
+### Going live
+
+Everything below is optional for running the app, and each feature stays hidden until it is configured. To sell it you need all of it.
+
+| What                                                  | Worker secret (`wrangler secret put`)                                                                                                   | Without it                                                                |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Email ([Resend](https://resend.com), verified domain) | `RESEND_API_KEY`, `AUTH_FROM_EMAIL`                                                                                                     | No password reset, confirmation or reminders                              |
+| AI (OpenAI-compatible)                                | `AI_API_KEY`, optional `AI_BASE_URL`, `AI_MODEL`                                                                                        | No tailoring, drafts, or PDF and Word import                              |
+| Payments                                              | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY` and/or `STRIPE_PRICE_YEARLY`, optional `STRIPE_AUTOMATIC_TAX=true` | Everyone has Pro limits                                                   |
+| Daily job (cron in `wrangler.jsonc`)                  | `CRON_SECRET` (any long random text)                                                                                                    | No reminders; old visits are not deleted, which the privacy page promises |
+
+Public settings are **build** variables (GitHub repository variables), because they end up in the pages:
+
+- `NEXT_PUBLIC_SUPPORT_EMAIL`, `NEXT_PUBLIC_LEGAL_NAME`, `NEXT_PUBLIC_LEGAL_ADDRESS`: shown to visitors. `/privacy`, `/terms` and `/imprint` exist only when all three are set. **The texts are drafts: have them reviewed by a lawyer before you charge anyone.**
+- `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST`: optional analytics, without cookies.
+
+Stripe setup:
+
+1. Create a product with a monthly and/or yearly recurring price, and turn on the customer portal (cancelling, invoices, payment methods).
+2. Add a webhook to `https://YOUR_DOMAIN/api/v1/billing/webhook` with the events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`.
+3. Try it with test keys first: subscribe, cancel in the portal, delete an account that has a subscription.
+4. Selling to consumers in the EU means charging their country's VAT: use Stripe Tax and register, or sell through a merchant of record instead.
 
 Commands from the repo root:
 
@@ -300,23 +323,7 @@ Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for branch naming, commit conve
 
 ### Branching and Releases
 
-Monolenz uses a staging-first flow:
-
-- `main` - Production branch
-- `stage` - Integration and staging branch
-- `feature/*` branches - Short-lived branches merged into `stage` via PR
-
-Release flow:
-
-1. Merge feature branches into `stage`
-2. Validate changes in staging
-3. Promote `stage` to `main` via PR for production release
-
-CI triggers:
-
-- Quality checks run on `stage` and `main`
-- Staging deploy runs on pushes to `stage`
-- Production deploy runs on pushes to `main`
+`main` is the only long-lived branch and is what runs in production. CI runs the quality checks and tests on it, then migrates the database and deploys.
 
 ## License
 

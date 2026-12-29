@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import type { TailorProposal, VersionBlockDetail, ResumeTemplateId } from '@monolenz/types/entities';
-import { ApiError } from '@/lib/api/common';
+import { toastApiError } from '@/lib/api/toast';
 import type { ResumeApi } from '@/lib/api/resumes';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,18 +31,6 @@ type ReviewEntry = {
   addAnyway: boolean;
   bullets: ReviewBullet[];
 };
-
-function messageFromApiError(err: unknown, fallback: string): string {
-  if (!(err instanceof ApiError)) return fallback;
-  const body = err.body;
-  if (body && typeof body === 'object' && 'message' in body) {
-    const message = (body as { message?: unknown }).message;
-    if (typeof message === 'string' && message.trim()) return message;
-  }
-  if (err.status === 503) return 'AI is not configured. Set AI_API_KEY on the API.';
-  if (err.status === 429) return 'Too many tailor requests. Please wait and try again.';
-  return fallback;
-}
 
 function toReviewEntries(proposal: TailorProposal): ReviewEntry[] {
   return proposal.entries.map((entry) => ({
@@ -101,7 +89,7 @@ export function TailorResumeDialog({
       setEntries(toReviewEntries(proposal));
       setStep('review');
     } catch (err) {
-      toast.error(messageFromApiError(err, 'Could not tailor this resume'));
+      toastApiError(err, 'Could not tailor this resume');
     } finally {
       setProposing(false);
     }
@@ -137,7 +125,7 @@ export function TailorResumeDialog({
       reset();
       router.push(`/dashboard/resumes/${created.id}`);
     } catch (err) {
-      toast.error(messageFromApiError(err, 'Could not create tailored resume'));
+      toastApiError(err, 'Could not create tailored resume');
     } finally {
       setApplying(false);
     }

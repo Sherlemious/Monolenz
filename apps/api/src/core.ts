@@ -23,3 +23,4 @@ export * as insightsService from './services/domain/insights.service';
 export { importJsonResume, importResumeText } from './services/domain/import.service';
 export { exportAccount } from './services/domain/account-export.service';
 export { sendFollowUpReminders } from './services/domain/reminder.service';
+export { isLlmConfigured } from './services/external/llm.client';

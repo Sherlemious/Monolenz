@@ -204,7 +204,8 @@ export class ResumeService {
       template_id: detail.template_id,
       header: detail.header,
       summary: detail.summary ?? null,
-      blocks: detail.blocks,
+      // Choosing an entry for a shared resume publishes it here, whatever the profile page shows.
+      blocks: detail.blocks.map((block) => ({ ...block, is_visible: true })),
       show_badge: showBadge,
     };
   }

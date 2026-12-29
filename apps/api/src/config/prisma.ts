@@ -16,7 +16,8 @@ const log: ('error' | 'warn')[] = process.env.NODE_ENV === 'production' ? ['erro
  */
 export function createPrismaClient(connectionString: string, opts: { perRequest?: boolean } = {}): PrismaClient {
   const adapter = new PrismaPg(opts.perRequest ? { connectionString, max: 5 } : { connectionString });
-  return new PrismaClient({ adapter, log });
+  // Minimal: the default error text quotes the query's values, which would end up in the logs.
+  return new PrismaClient({ adapter, log, errorFormat: 'minimal' });
 }
 
 const requestScope = new AsyncLocalStorage<PrismaClient>();

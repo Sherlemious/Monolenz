@@ -81,7 +81,8 @@ export function skillLines(blocks: VersionBlockDetail[]): string[] {
     const data = dataOf(block);
     const name = asString(data.name);
     if (!name) continue;
-    const category = asString(data.category) || 'Skills';
+    const label = asString(data.category).trim() || 'Skills';
+    const category = label.charAt(0).toUpperCase() + label.slice(1);
     const list = byCategory.get(category) ?? [];
     list.push(name);
     byCategory.set(category, list);

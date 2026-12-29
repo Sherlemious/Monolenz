@@ -49,6 +49,14 @@ export function createResumeApi(client: ApiClient) {
       await client.delete(`${BASE_PATH}/${id}`);
     },
 
+    /** Returns the new link's slug, or null when sharing is off. */
+    async setShared(id: string, enabled: boolean): Promise<string | null> {
+      const response = await client.put<ApiResponse<{ share_slug: string | null }>>(`${BASE_PATH}/${id}/share`, {
+        enabled,
+      });
+      return response.data?.share_slug ?? null;
+    },
+
     async downloadPdf(id: string): Promise<{ blob: Blob; filename: string }> {
       const { blob, filename } = await client.getBlob(`${BASE_PATH}/${id}/pdf`);
       return { blob, filename: filename || 'resume.pdf' };

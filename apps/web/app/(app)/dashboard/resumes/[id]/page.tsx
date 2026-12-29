@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Reorder } from 'framer-motion';
-import { ArrowLeft, Briefcase, Download, GripVertical, Save } from 'lucide-react';
+import { ArrowLeft, Briefcase, Download, GripVertical, Mail, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ResumeDetail, ResumeHeader, ResumeTemplateId, VersionBlockDetail } from '@monolenz/types/entities';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
@@ -22,17 +22,19 @@ import {
   getBlockTitle,
   triggerBlobDownload,
 } from '@/app/components/resumes/blockLabels';
+import { JobMatchDialog } from '@/app/components/resumes/JobMatchDialog';
+import { ShareResumeDialog } from '@/app/components/resumes/ShareResumeDialog';
 import { TailorResumeDialog } from '@/app/components/resumes/TailorResumeDialog';
+import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
+import { toastApiError } from '@/lib/api/toast';
+import { useBilling } from '@/lib/hooks/useBilling';
+import { TEMPLATES, isProTemplate } from '@/lib/resume/templates';
 
 const ResumePreview = dynamic(() => import('@/app/components/resumes/ResumePreview').then((mod) => mod.ResumePreview), {
   ssr: false,
   loading: () => <div className='min-h-[480px] h-full bg-muted animate-pulse' />,
 });
-
-const TEMPLATES: { id: ResumeTemplateId; label: string; hint: string }[] = [
-  { id: 'professional', label: 'Professional', hint: 'More space, classic headings' },
-  { id: 'jake', label: 'Jake', hint: 'Dense, ATS-friendly single column' },
-];
 
 export default function ResumeComposerPage() {
   const params = useParams<{ id: string }>();
@@ -44,7 +46,9 @@ export default function ResumeComposerPage() {
   const [resume, setResume] = useState<ResumeDetail | null>(null);
   const [catalog, setCatalog] = useState<VersionBlockDetail[]>([]);
   const [latestIds, setLatestIds] = useState<Set<number>>(new Set());
+  const billing = useBilling(client);
   const [name, setName] = useState('');
+  const [summary, setSummary] = useState('');
   const [templateId, setTemplateId] = useState<ResumeTemplateId>('professional');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,6 +71,7 @@ export default function ResumeComposerPage() {
         setLatestIds(new Set(latestBlocks.map((block) => block.id)));
         setResume(detail);
         setName(detail.name);
+        setSummary(detail.summary ?? '');
         setTemplateId(detail.template_id);
         setSelectedIds(detail.blocks.map((block) => block.id));
       } catch (err) {
@@ -99,12 +104,23 @@ export default function ResumeComposerPage() {
     [resume]
   );
 
+  const locked =
+    billing?.limits.proTemplates === false && isProTemplate(templateId) && resume?.template_id !== templateId;
+
   const toggleBlock = useCallback((id: number, included: boolean) => {
     setSelectedIds((current) => {
       if (included) return current.includes(id) ? current : [...current, id];
       return current.filter((item) => item !== id);
     });
   }, []);
+
+  const save = () =>
+    resumeApi.update(params.id, {
+      name: name.trim() || 'Untitled resume',
+      template_id: templateId,
+      block_ids: selectedIds,
+      summary: summary.trim() || null,
+    });
 
   async function handleSave() {
     if (selectedIds.length === 0) {
@@ -113,16 +129,12 @@ export default function ResumeComposerPage() {
     }
     setSaving(true);
     try {
-      const updated = await resumeApi.update(params.id, {
-        name: name.trim() || 'Untitled resume',
-        template_id: templateId,
-        block_ids: selectedIds,
-      });
+      const updated = await save();
       setResume(updated);
       setName(updated.name);
       toast.success('Resume saved');
-    } catch {
-      toast.error('Could not save resume');
+    } catch (err) {
+      toastApiError(err, 'Could not save resume');
     } finally {
       setSaving(false);
     }
@@ -135,15 +147,11 @@ export default function ResumeComposerPage() {
     }
     setDownloading(true);
     try {
-      await resumeApi.update(params.id, {
-        name: name.trim() || 'Untitled resume',
-        template_id: templateId,
-        block_ids: selectedIds,
-      });
+      setResume(await save());
       const { blob, filename } = await resumeApi.downloadPdf(params.id);
       triggerBlobDownload(blob, filename);
-    } catch {
-      toast.error('Could not download PDF');
+    } catch (err) {
+      toastApiError(err, 'Could not download PDF');
     } finally {
       setDownloading(false);
     }
@@ -161,8 +169,8 @@ export default function ResumeComposerPage() {
         title={name.trim() || 'Untitled resume'}
         description='Choose entries, pick a template, then download a PDF'
         actions={
-          <div className='flex items-center gap-2'>
-            <Button variant='ghost' size='sm' asChild>
+          <div className='flex flex-wrap items-center gap-2 lg:justify-end'>
+            <Button variant='ghost' asChild>
               <Link href='/dashboard/resumes'>
                 <ArrowLeft className='size-4' />
                 All resumes
@@ -172,17 +180,11 @@ export default function ResumeComposerPage() {
               <Save className='size-4' />
               {saving ? 'Saving…' : 'Save'}
             </Button>
-            <Button variant='outline' size='sm' asChild>
-              <Link href={`/dashboard/applications?resume=${resume.id}`}>
-                <Briefcase className='size-4' />
-                Track application
-              </Link>
-            </Button>
-            <TailorResumeDialog
+            <ShareResumeDialog
               resumeId={resume.id}
-              templateId={templateId}
-              blocks={resume.blocks}
+              slug={resume.share_slug ?? null}
               resumeApi={resumeApi}
+              onChange={(share_slug) => setResume((current) => (current ? { ...current, share_slug } : current))}
             />
             <Button onClick={handleDownload} disabled={downloading || selectedIds.length === 0}>
               <Download className='size-4' />
@@ -206,18 +208,77 @@ export default function ResumeComposerPage() {
                 <button
                   key={template.id}
                   type='button'
+                  aria-pressed={templateId === template.id}
                   onClick={() => setTemplateId(template.id)}
                   className={cn(
                     'text-left rounded-lg border p-3 transition-colors',
                     templateId === template.id ? 'border-primary bg-primary/5' : 'border-border hover:border-ring'
                   )}
                 >
-                  <div className='text-sm font-semibold'>{template.label}</div>
+                  <div className='flex items-center gap-1.5 text-sm font-semibold'>
+                    {template.label}
+                    {billing?.enabled && isProTemplate(template.id) && <Badge variant='accent'>Pro</Badge>}
+                  </div>
                   <div className='text-[11px] text-muted-foreground mt-0.5'>{template.hint}</div>
                 </button>
               ))}
             </div>
           </div>
+
+          {locked ? (
+            <p className='rounded-lg border bg-secondary px-3 py-2 text-xs'>
+              You can preview this template. Saving and downloading with it is part of Pro.{' '}
+              <Link href='/dashboard/settings#plan' className='underline'>
+                See plans
+              </Link>
+            </p>
+          ) : null}
+
+          <div className='space-y-1.5'>
+            <Label htmlFor='resume-summary'>Summary (optional)</Label>
+            <Textarea
+              id='resume-summary'
+              value={summary}
+              onChange={(e) => setSummary(e.target.value)}
+              maxLength={1500}
+              placeholder='Two or three sentences on who you are and what you are looking for.'
+              className='min-h-[88px]'
+            />
+          </div>
+
+          <section aria-labelledby='apply-heading'>
+            <h2
+              id='apply-heading'
+              className='mb-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider'
+            >
+              For a specific job
+            </h2>
+            <div className='flex flex-wrap gap-2'>
+              <JobMatchDialog summary={summary} blocks={selectedBlocks} catalog={catalog} />
+              {billing?.ai_available && (
+                <>
+                  <TailorResumeDialog
+                    resumeId={resume.id}
+                    templateId={templateId}
+                    blocks={resume.blocks}
+                    resumeApi={resumeApi}
+                  />
+                  <Button variant='outline' asChild>
+                    <Link href={`/dashboard/letters?resume=${resume.id}`}>
+                      <Mail className='size-4' />
+                      Write a cover letter
+                    </Link>
+                  </Button>
+                </>
+              )}
+              <Button variant='outline' asChild>
+                <Link href={`/dashboard/applications?resume=${resume.id}`}>
+                  <Briefcase className='size-4' />
+                  Track application
+                </Link>
+              </Button>
+            </div>
+          </section>
 
           {missingDisplayName ? (
             <p className='text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg px-3 py-2'>
@@ -279,7 +340,7 @@ export default function ResumeComposerPage() {
               Select at least one entry to preview the PDF.
             </div>
           ) : (
-            <ResumePreview templateId={templateId} header={header} blocks={selectedBlocks} />
+            <ResumePreview templateId={templateId} header={header} summary={summary} blocks={selectedBlocks} />
           )}
         </div>
       </div>
