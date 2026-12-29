@@ -24,6 +24,6 @@ pnpm --filter @monolenz/types --filter @monolenz/resume-pdf build >/tmp/pkgs.log
 cd apps/web
 pnpm build:worker
 case "${1:-build}" in
-  deploy) CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://placeholder@localhost:5432/unused pnpm exec opennextjs-cloudflare deploy ;;
+  deploy) CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://placeholder:placeholder@localhost:5432/unused pnpm exec opennextjs-cloudflare deploy ;;
   *) echo "built only" ;;
 esac
