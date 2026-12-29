@@ -2,9 +2,17 @@
 
 import { useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, FileText, MapPin, Plus } from 'lucide-react';
+import { ArrowUpRight, FileText, MapPin, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import type { Application, ApplicationStatus } from '@monolenz/types/entities';
 import { cn } from '@/lib/utils';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   BOARD_STATUSES,
   OPEN_STATUSES,
@@ -13,6 +21,7 @@ import {
   STATUS_RAIL,
   followUpTone,
   formatDay,
+  formatSince,
 } from './statuses';
 
 export function KanbanBoard({
@@ -25,8 +34,14 @@ export function KanbanBoard({
   onMove,
   onOpen,
   onCreate,
+  statuses = BOARD_STATUSES,
+  emptyLabel = 'Nothing in this lane.',
 }: {
   columns: Map<ApplicationStatus, Application[]>;
+  /** Lanes to show (closed lanes can be hidden). */
+  statuses?: ApplicationStatus[];
+  /** Shown in empty lanes (e.g. while a search filters everything out). */
+  emptyLabel?: string;
   draggingId: string | null;
   dropStatus: ApplicationStatus | null;
   onDragStart: (id: string) => void;
@@ -37,16 +52,16 @@ export function KanbanBoard({
   onCreate: (status: ApplicationStatus) => void;
 }) {
   return (
-    <div className='flex h-full min-h-0 gap-3 overflow-x-auto pb-1 snap-x snap-mandatory'>
-      {BOARD_STATUSES.map((status, index) => {
+    <div className='flex h-full min-h-0 flex-1 gap-3 overflow-x-auto pb-1 snap-x snap-proximity'>
+      {statuses.map((status, index) => {
         const items = columns.get(status) ?? [];
         const activeDrop = dropStatus === status && draggingId !== null;
         const closed = !OPEN_STATUSES.includes(status);
-        const previous = BOARD_STATUSES[index - 1];
+        const previous = statuses[index - 1];
         const showBreak = closed && previous !== undefined && OPEN_STATUSES.includes(previous);
 
         return (
-          <div key={status} className='flex h-full shrink-0'>
+          <div key={status} className='flex h-full min-w-[min(85vw,264px)] max-w-[340px] flex-1 shrink-0'>
             {showBreak && <div className='mr-3 flex w-px shrink-0 bg-border' aria-hidden />}
             <section
               aria-label={STATUS_LABELS[status]}
@@ -63,7 +78,7 @@ export function KanbanBoard({
                 if (id) onMove(id, status);
               }}
               className={cn(
-                'flex h-full w-[272px] snap-start flex-col overflow-hidden rounded-xl border bg-bg-sunken/70 transition-[border-color,background-color] duration-200',
+                'flex h-full w-full min-w-0 snap-start flex-col overflow-hidden rounded-xl border bg-bg-sunken/70 transition-[border-color,background-color] duration-200',
                 activeDrop && 'border-foreground bg-secondary/80',
                 closed && !activeDrop && 'bg-bg-sunken/40'
               )}
@@ -88,7 +103,7 @@ export function KanbanBoard({
                   </li>
                 )}
                 {items.length === 0 && !activeDrop && (
-                  <li className='px-2 py-6 text-center text-[12px] text-muted-foreground'>Nothing in this lane.</li>
+                  <li className='px-2 py-6 text-center text-[12px] text-muted-foreground'>{emptyLabel}</li>
                 )}
                 {items.map((application) => (
                   <KanbanCard
@@ -98,6 +113,7 @@ export function KanbanBoard({
                     onDragStart={() => onDragStart(application.id)}
                     onDragEnd={onDragEnd}
                     onOpen={() => onOpen(application)}
+                    onMove={(next) => onMove(application.id, next)}
                   />
                 ))}
               </ul>
@@ -126,12 +142,14 @@ function KanbanCard({
   onDragStart,
   onDragEnd,
   onOpen,
+  onMove,
 }: {
   application: Application;
   dragging: boolean;
   onDragStart: () => void;
   onDragEnd: () => void;
   onOpen: () => void;
+  onMove: (status: ApplicationStatus) => void;
 }) {
   const dragged = useRef(false);
   const tone = followUpTone(application.follow_up_on, application.status);
@@ -172,7 +190,7 @@ function KanbanCard({
           }, 40);
         }}
         className={cn(
-          'cursor-grab rounded-lg border bg-card px-3 py-2.5 shadow-[var(--shadow-1)] outline-none transition-[transform,opacity,box-shadow] duration-200 active:cursor-grabbing',
+          'group/card cursor-grab rounded-lg border bg-card px-3 py-2.5 shadow-[var(--shadow-1)] outline-none transition-[transform,opacity,box-shadow] duration-200 active:cursor-grabbing',
           'hover:-translate-y-px hover:shadow-[var(--shadow-2)] focus-visible:ring-2 focus-visible:ring-ring',
           dragging && 'scale-[0.98] opacity-40 shadow-none',
           tone === 'overdue' && 'border-danger-border',
@@ -196,6 +214,7 @@ function KanbanCard({
               <ArrowUpRight className='size-3.5' />
             </a>
           )}
+          <MoveMenu application={application} onMove={onMove} onOpen={onOpen} />
         </div>
 
         {(application.location || application.resume) && (
@@ -225,7 +244,9 @@ function KanbanCard({
 
         <div className='mt-2 flex items-center justify-between gap-2 text-[11px]'>
           <span className='text-muted-foreground'>
-            {application.applied_on ? `Applied ${formatDay(application.applied_on)}` : 'Not applied yet'}
+            {application.applied_on
+              ? `Applied ${formatDay(application.applied_on)} · ${formatSince(application.applied_on)}`
+              : 'Not applied yet'}
           </span>
           {application.follow_up_on && (
             <span
@@ -244,5 +265,54 @@ function KanbanCard({
         </div>
       </article>
     </li>
+  );
+}
+
+/**
+ * Status changes without dragging: touch screens have no HTML5 drag and drop,
+ * and keyboard users need a way too. Hidden until hover/focus on devices with
+ * a mouse; always visible on touch.
+ */
+function MoveMenu({
+  application,
+  onMove,
+  onOpen,
+}: {
+  application: Application;
+  onMove: (status: ApplicationStatus) => void;
+  onOpen: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        data-no-drag
+        aria-label={`Move or edit ${application.role} at ${application.company}`}
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => event.stopPropagation()}
+        className={cn(
+          '-mr-1 -mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-opacity',
+          'hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-secondary',
+          '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/card:opacity-100 [@media(hover:hover)]:group-focus-within/card:opacity-100 [@media(hover:hover)]:data-[state=open]:opacity-100'
+        )}
+      >
+        <MoreHorizontal className='size-4' />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent data-no-drag align='end' className='w-48' onClick={(event) => event.stopPropagation()}>
+        <DropdownMenuLabel className='text-[11px] font-medium uppercase tracking-wide text-muted-foreground'>
+          Move to
+        </DropdownMenuLabel>
+        {BOARD_STATUSES.filter((status) => status !== application.status).map((status) => (
+          <DropdownMenuItem key={status} onSelect={() => onMove(status)}>
+            <span className={cn('size-2 rounded-full', STATUS_RAIL[status])} aria-hidden />
+            {STATUS_LABELS[status]}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onOpen}>
+          <Pencil className='size-3.5' />
+          Edit details
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

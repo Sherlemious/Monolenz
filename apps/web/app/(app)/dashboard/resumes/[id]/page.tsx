@@ -26,7 +26,7 @@ import { TailorResumeDialog } from '@/app/components/resumes/TailorResumeDialog'
 
 const ResumePreview = dynamic(() => import('@/app/components/resumes/ResumePreview').then((mod) => mod.ResumePreview), {
   ssr: false,
-  loading: () => <div className='h-full bg-muted animate-pulse' />,
+  loading: () => <div className='min-h-[480px] h-full bg-muted animate-pulse' />,
 });
 
 const TEMPLATES: { id: ResumeTemplateId; label: string; hint: string }[] = [
@@ -192,8 +192,8 @@ export default function ResumeComposerPage() {
         }
       />
 
-      <div className='flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(320px,420px)_1fr]'>
-        <aside className='border-r overflow-y-auto p-5 space-y-6'>
+      <div className='flex-1 min-h-0 overflow-y-auto xl:overflow-hidden grid grid-cols-1 xl:grid-cols-[minmax(320px,420px)_1fr]'>
+        <aside className='border-b xl:border-b-0 xl:border-r xl:overflow-y-auto p-5 space-y-6'>
           <div className='space-y-1.5'>
             <Label htmlFor='resume-name'>Resume name</Label>
             <Input id='resume-name' value={name} onChange={(e) => setName(e.target.value)} maxLength={255} />
@@ -273,7 +273,7 @@ export default function ResumeComposerPage() {
           ) : null}
         </aside>
 
-        <div className='min-h-[480px] xl:min-h-0 bg-muted/40'>
+        <div className='min-h-[480px] xl:min-h-0 xl:overflow-hidden bg-muted/40'>
           {selectedBlocks.length === 0 ? (
             <div className='h-full flex items-center justify-center text-sm text-muted-foreground p-8 text-center'>
               Select at least one entry to preview the PDF.

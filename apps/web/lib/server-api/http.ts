@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { HTTP_STATUS_CODES } from '@monolenz/types/api';
 import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
-import { AuthError, ServiceError } from 'api/core';
+import { AuthError, RateLimitError, ServiceError } from 'api/core';
 
 type JsonBody = Record<string, unknown>;
 
@@ -44,6 +44,12 @@ export function jsonFromError(error: unknown) {
   if (error instanceof AuthError || (error instanceof Error && error.name === 'AuthError')) {
     const status = error instanceof AuthError ? error.status : 400;
     return jsonError(error.message, status, [{ field: 'auth', message: error.message }]);
+  }
+
+  if (error instanceof RateLimitError) {
+    const response = jsonError(error.message, error.statusCode);
+    response.headers.set('Retry-After', String(error.retryAfterSeconds));
+    return response;
   }
 
   if (error instanceof ServiceError) {

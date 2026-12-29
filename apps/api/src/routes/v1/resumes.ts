@@ -36,6 +36,7 @@ router.post(
   validate({ params: resumeIdParamsSchema, body: resumeTailorSchema }),
   resumeController.tailor
 );
+router.post('/:id/duplicate', validate({ params: resumeIdParamsSchema }), resumeController.duplicate);
 router.get('/:id/pdf', validate({ params: resumeIdParamsSchema }), resumeController.downloadPdf);
 router.get('/:id', validate({ params: resumeIdParamsSchema }), resumeController.get);
 router.put('/:id', validate({ params: resumeIdParamsSchema, body: resumeUpdateSchema }), resumeController.update);

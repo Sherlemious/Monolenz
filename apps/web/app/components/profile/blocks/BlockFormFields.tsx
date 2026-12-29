@@ -5,7 +5,7 @@
  * Beautiful, accessible form fields with inline validation
  */
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useId } from 'react';
 import { BlockType, type DraftBlock } from '@monolenz/types/entities';
 import { useProfileEditorStore } from '@/lib/stores/profile-editor-store';
 import { Input, Label } from '@/components/ui/input';
@@ -75,13 +75,15 @@ function TextField({
   type = 'text',
   hint,
 }: TextFieldProps) {
+  const id = useId();
   return (
     <div className='space-y-1.5'>
-      <Label className='text-foreground'>
+      <Label htmlFor={id} className='text-foreground'>
         {label}
         {required && <span className='text-destructive ml-0.5'>*</span>}
       </Label>
       <Input
+        id={id}
         type={type}
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value)}
@@ -110,10 +112,14 @@ interface TextAreaFieldProps {
 }
 
 function TextAreaField({ label, value, onChange, placeholder, rows = 3, hint }: TextAreaFieldProps) {
+  const id = useId();
   return (
     <div className='space-y-1.5'>
-      <Label className='text-foreground'>{label}</Label>
+      <Label htmlFor={id} className='text-foreground'>
+        {label}
+      </Label>
       <textarea
+        id={id}
         className='flex min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs transition-all placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50 resize-y font-[inherit]'
         value={value ?? ''}
         onChange={(e) => onChange(e.target.value)}
@@ -140,13 +146,15 @@ interface DateFieldProps {
 }
 
 function DateField({ label, value, onChange, required, error }: DateFieldProps) {
+  const id = useId();
   return (
     <div className='space-y-1.5'>
-      <Label className='text-foreground'>
+      <Label htmlFor={id} className='text-foreground'>
         {label}
         {required && <span className='text-destructive ml-0.5'>*</span>}
       </Label>
       <Input
+        id={id}
         type='date'
         // API returns full ISO timestamps; <input type=date> only accepts YYYY-MM-DD
         value={toDateInputValue(value)}
@@ -206,13 +214,15 @@ interface SelectFieldProps {
 }
 
 function SelectField({ label, value, onChange, options, placeholder, required, error }: SelectFieldProps) {
+  const id = useId();
   return (
     <div className='space-y-1.5'>
-      <Label className='text-foreground'>
+      <Label htmlFor={id} className='text-foreground'>
         {label}
         {required && <span className='text-destructive ml-0.5'>*</span>}
       </Label>
       <select
+        id={id}
         className={cn(
           'flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:border-ring disabled:cursor-not-allowed disabled:opacity-50 appearance-none bg-[length:1.25em_1.25em] bg-[position:right_0.5rem_center] bg-no-repeat pr-8',
           error && 'border-destructive focus-visible:ring-destructive/50'
@@ -250,10 +260,14 @@ interface NumberFieldProps {
 }
 
 function NumberField({ label, value, onChange, min, max, step, placeholder }: NumberFieldProps) {
+  const id = useId();
   return (
     <div className='space-y-1.5'>
-      <Label className='text-foreground'>{label}</Label>
+      <Label htmlFor={id} className='text-foreground'>
+        {label}
+      </Label>
       <Input
+        id={id}
         type='number'
         value={value ?? ''}
         onChange={(e) => {
@@ -277,6 +291,7 @@ interface TagsFieldProps {
 }
 
 function TagsField({ label, values, onChange, placeholder }: TagsFieldProps) {
+  const id = useId();
   const [inputValue, setInputValue] = useState('');
   const items = Array.isArray(values) ? values : [];
 
@@ -297,7 +312,9 @@ function TagsField({ label, values, onChange, placeholder }: TagsFieldProps) {
 
   return (
     <div className='space-y-2'>
-      <Label className='text-foreground'>{label}</Label>
+      <Label htmlFor={id} className='text-foreground'>
+        {label}
+      </Label>
       {items.length > 0 && (
         <div className='flex flex-wrap gap-1.5'>
           {items.map((tag, i) => (
@@ -316,6 +333,7 @@ function TagsField({ label, values, onChange, placeholder }: TagsFieldProps) {
       )}
       <div className='flex gap-2'>
         <Input
+          id={id}
           className='flex-1'
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}

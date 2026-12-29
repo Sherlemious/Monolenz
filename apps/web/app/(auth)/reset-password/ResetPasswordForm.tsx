@@ -6,7 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { updatePassword, type AuthActionState } from '@/app/(auth)/actions';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input, Label } from '@/components/ui/input';
+import { Label } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
 
 function SubmitButton() {
@@ -55,14 +56,21 @@ export default function ResetPasswordForm() {
           )}
           <div className='grid gap-2'>
             <Label htmlFor='password'>Password</Label>
-            <Input id='password' name='password' type='password' minLength={8} required className='h-10' />
+            <PasswordInput
+              id='password'
+              name='password'
+              autoComplete='new-password'
+              minLength={8}
+              required
+              className='h-10'
+            />
           </div>
           <div className='grid gap-2'>
             <Label htmlFor='confirmPassword'>Confirm password</Label>
-            <Input
+            <PasswordInput
               id='confirmPassword'
               name='confirmPassword'
-              type='password'
+              autoComplete='new-password'
               minLength={8}
               required
               className='h-10'

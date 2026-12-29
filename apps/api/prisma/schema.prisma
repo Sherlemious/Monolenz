@@ -293,3 +293,11 @@ model applications {
   @@index([profile_id, status], map: "idx_applications_profile_status")
   @@index([profile_id, follow_up_on], map: "idx_applications_profile_follow_up")
 }
+
+model rate_limits {
+  key      String   @id @db.VarChar(64)
+  count    Int
+  reset_at DateTime @db.Timestamptz(6)
+
+  @@index([reset_at], map: "idx_rate_limits_reset_at")
+}

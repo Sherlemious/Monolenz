@@ -39,6 +39,12 @@ export function createResumeApi(client: ApiClient) {
       return response.data;
     },
 
+    async duplicate(id: string): Promise<ResumeDetail> {
+      const response = await client.post<ResumeDetailResponse>(`${BASE_PATH}/${id}/duplicate`);
+      if (!response.data) throw new Error('Failed to duplicate resume');
+      return response.data;
+    },
+
     async delete(id: string): Promise<void> {
       await client.delete(`${BASE_PATH}/${id}`);
     },

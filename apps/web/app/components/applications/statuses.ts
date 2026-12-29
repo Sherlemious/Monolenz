@@ -33,6 +33,18 @@ export const STATUS_RAIL: Record<ApplicationStatus, string> = {
   withdrawn: 'bg-fg-subtle',
 };
 
+/**
+ * How the search is going, from where each application stands today. Withdrawn
+ * ones are left out of the rate: we can't tell whether the company ever replied.
+ */
+export function summarizeResponses(applications: Pick<Application, 'status'>[]) {
+  const count = (...statuses: ApplicationStatus[]) =>
+    applications.filter((item) => statuses.includes(item.status)).length;
+  const heardBack = count('interviewing', 'offer', 'rejected');
+  const sent = heardBack + count('applied');
+  return { sent, heardBack, responseRate: sent > 0 ? Math.round((heardBack / sent) * 100) : null };
+}
+
 export function isOpenStatus(status: ApplicationStatus) {
   return OPEN_STATUSES.includes(status);
 }
@@ -47,6 +59,19 @@ export function formatDay(iso: string): string {
   const [year, month, day] = iso.split('-').map(Number);
   if (!year || !month || !day) return iso;
   return new Date(year, month - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** Compact age since a YYYY-MM-DD day: "today", "3d", "2w", "4mo". */
+export function formatSince(iso: string, now = new Date()): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  if (!year || !month || !day) return '';
+  const start = new Date(year, month - 1, day);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((today.getTime() - start.getTime()) / 86_400_000);
+  if (days <= 0) return 'today';
+  if (days < 14) return `${days}d`;
+  if (days < 60) return `${Math.floor(days / 7)}w`;
+  return `${Math.floor(days / 30)}mo`;
 }
 
 export function followUpTone(iso: string | null, status: ApplicationStatus): 'overdue' | 'today' | 'soon' | null {

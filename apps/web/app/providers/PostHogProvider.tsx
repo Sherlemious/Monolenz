@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { getPostHog, initPostHog } from '@/lib/analytics/posthog';
 
@@ -36,7 +36,11 @@ interface PostHogProviderProps {
 export function PostHogProvider({ children }: PostHogProviderProps) {
   return (
     <>
-      <PostHogPageview />
+      {/* useSearchParams needs a boundary. Keep it off the page itself: inside one, the response
+          starts streaming as 200 before a page can answer 404. */}
+      <Suspense fallback={null}>
+        <PostHogPageview />
+      </Suspense>
       {children}
     </>
   );

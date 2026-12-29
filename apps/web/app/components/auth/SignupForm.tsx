@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { signup, type AuthActionState as SignupActionState } from '@/app/(auth)/actions';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
 
 function SubmitButton({ label, pendingLabel }: { label: string; pendingLabel: string }) {
@@ -48,7 +49,15 @@ export default function SignupForm() {
 
           <div className='grid gap-2'>
             <Label htmlFor='password'>Password</Label>
-            <Input id='password' name='password' type='password' minLength={8} required className='h-10' />
+            <PasswordInput
+              id='password'
+              name='password'
+              autoComplete='new-password'
+              minLength={8}
+              required
+              className='h-10'
+            />
+            <p className='text-[12px] text-muted-foreground'>At least 8 characters.</p>
           </div>
 
           <SubmitButton label='Sign up' pendingLabel='Creating...' />

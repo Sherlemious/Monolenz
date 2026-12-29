@@ -15,4 +15,5 @@ export { VersionBlocksRepository } from './repositories/profile/version-blocks.r
 export * as profileLinkService from './services/domain/profile-link.service';
 export type { SyncLinkInput } from './repositories/profile/profile-link.repository';
 export { ServiceError } from './services/base.service';
+export { RATE_LIMITS, RateLimitError, clearRateLimit, consumeRateLimit } from './services/infrastructure/rate-limiter';
 export type { ServiceContext } from './services/base.service';

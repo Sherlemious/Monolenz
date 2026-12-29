@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { useApiClient } from '@/lib/hooks/useApiClient';
 import { describeApiError } from '@/lib/api/common';
 import { signOut } from '@/app/actions/auth';
@@ -92,9 +93,8 @@ export default function SettingsPage() {
           <form className='mt-4 space-y-4' onSubmit={handleSubmit}>
             <div className='space-y-1.5'>
               <Label htmlFor='current-password'>Current password</Label>
-              <Input
+              <PasswordInput
                 id='current-password'
-                type='password'
                 autoComplete='current-password'
                 value={currentPassword}
                 onChange={(event) => setCurrentPassword(event.target.value)}
@@ -103,9 +103,8 @@ export default function SettingsPage() {
             </div>
             <div className='space-y-1.5'>
               <Label htmlFor='new-password'>New password</Label>
-              <Input
+              <PasswordInput
                 id='new-password'
-                type='password'
                 autoComplete='new-password'
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
@@ -115,9 +114,8 @@ export default function SettingsPage() {
             </div>
             <div className='space-y-1.5'>
               <Label htmlFor='confirm-password'>Confirm new password</Label>
-              <Input
+              <PasswordInput
                 id='confirm-password'
-                type='password'
                 autoComplete='new-password'
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
@@ -139,9 +137,8 @@ export default function SettingsPage() {
           <form className='mt-4 space-y-4' onSubmit={handleDelete}>
             <div className='space-y-1.5'>
               <Label htmlFor='delete-password'>Password</Label>
-              <Input
+              <PasswordInput
                 id='delete-password'
-                type='password'
                 autoComplete='current-password'
                 value={deletePassword}
                 onChange={(event) => setDeletePassword(event.target.value)}

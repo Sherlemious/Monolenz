@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { FileText, Plus, Download, Pencil, Trash2 } from 'lucide-react';
+import { Copy, FileText, Plus, Download, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Resume } from '@monolenz/types/entities';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
@@ -79,6 +79,19 @@ export default function ResumesPage() {
     }
   }
 
+  async function handleDuplicate(resume: Resume) {
+    setBusyId(resume.id);
+    try {
+      const copy = await resumeApi.duplicate(resume.id);
+      setResumes((current) => [copy, ...(current ?? [])]);
+      toast.success(`Created “${copy.name}”`);
+    } catch {
+      toast.error('Could not duplicate resume');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleDelete(resume: Resume) {
     if (!window.confirm(`Delete “${resume.name}”? This cannot be undone.`)) return;
     setBusyId(resume.id);
@@ -139,7 +152,7 @@ export default function ResumesPage() {
                     Updated {new Date(resume.updated_at).toLocaleDateString()}
                   </p>
                 </div>
-                <div className='flex items-center gap-2 shrink-0'>
+                <div className='flex flex-wrap items-center gap-2 shrink-0'>
                   <Button variant='outline' size='sm' asChild>
                     <Link href={`/dashboard/resumes/${resume.id}`}>
                       <Pencil className='size-3.5' />
@@ -156,8 +169,19 @@ export default function ResumesPage() {
                     PDF
                   </Button>
                   <Button
+                    variant='outline'
+                    size='sm'
+                    onClick={() => handleDuplicate(resume)}
+                    disabled={busyId === resume.id}
+                    aria-label={`Duplicate ${resume.name}`}
+                  >
+                    <Copy className='size-3.5' />
+                    Duplicate
+                  </Button>
+                  <Button
                     variant='ghost'
                     size='sm'
+                    aria-label={`Delete ${resume.name}`}
                     onClick={() => handleDelete(resume)}
                     disabled={busyId === resume.id}
                   >

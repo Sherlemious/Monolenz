@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { login, type AuthActionState } from '@/app/(auth)/actions';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Button } from '@/components/ui/button';
 
 function SubmitButton({ label }: { label: string }) {
@@ -51,7 +52,7 @@ export default function LoginForm() {
                 Forgot password?
               </Link>
             </div>
-            <Input id='password' name='password' type='password' required className='h-10' />
+            <PasswordInput id='password' name='password' autoComplete='current-password' required className='h-10' />
           </div>
 
           <SubmitButton label='Sign in' />

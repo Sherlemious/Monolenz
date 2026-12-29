@@ -13,7 +13,10 @@ import { useApiClient } from '@/lib/hooks/useApiClient';
 import { createProfileApi } from '@/lib/api/profile';
 import { Button } from '@/components/ui/button';
 import { OnboardingWizard } from '@/app/components/onboarding/OnboardingWizard';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Download } from 'lucide-react';
+import { toast } from 'sonner';
+import { triggerBlobDownload } from '@/app/components/resumes/blockLabels';
+import { toJsonResume } from '@/lib/export/json-resume';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
 import { ProfileHeader, ProfileSections } from '@/app/components/profile/ProfileDocument';
 
@@ -100,7 +103,23 @@ export default function ProfilePage() {
 // ============================================================================
 
 function ProfileOverview({ profile, blocks }: { profile: Profile; blocks: VersionBlockDetail[] }) {
+  const client = useApiClient();
+  const [exporting, setExporting] = useState(false);
   const hidden = blocks.filter((b) => b.is_visible === false).length;
+
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const links = await createProfileApi(client).getMyLinks();
+      const json = JSON.stringify(toJsonResume(profile, blocks, links), null, 2);
+      triggerBlobDownload(new Blob([json], { type: 'application/json' }), `${profile.username}-resume.json`);
+    } catch {
+      toast.error('Could not export your profile');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className='min-h-full'>
       <PageHeader
@@ -113,6 +132,15 @@ function ProfileOverview({ profile, blocks }: { profile: Profile; blocks: Versio
         }
         actions={
           <>
+            <Button
+              variant='outline'
+              onClick={handleExport}
+              disabled={exporting}
+              title='Download as JSON Resume, an open format other resume tools can import'
+            >
+              <Download className='size-3.5' />
+              Export
+            </Button>
             <Button variant='outline' asChild>
               <a href={`/${profile.username}`} target='_blank' rel='noopener noreferrer'>
                 View public page <ArrowUpRight className='size-3.5' />

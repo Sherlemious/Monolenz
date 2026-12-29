@@ -143,8 +143,20 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
       }
 
       // 4. Process creations and updates (both create new immutable blocks)
-      const processedCreations = await this.processBlockCreations(input.creations, tx);
-      const processedUpdates = await this.processBlockUpdates(input.updates, tx);
+      const blockIds = await this.ensureTypedBlocks([...input.creations, ...input.updates], tx);
+      const processedCreations: ProcessedBlock[] = input.creations.map((creation, index) => ({
+        blockId: blockIds[index]!,
+        sectionName: creation.sectionName,
+        sortOrder: creation.sortOrder,
+        isVisible: creation.isVisible ?? true,
+      }));
+      const processedUpdates: ProcessedBlock[] = input.updates.map((update, index) => ({
+        blockId: blockIds[input.creations.length + index]!,
+        previousBlockId: update.parentBlockId,
+        sectionName: update.sectionName,
+        sortOrder: update.sortOrder,
+        isVisible: update.isVisible ?? true,
+      }));
 
       // 5. Create new version
       const newVersion = await this.versionsRepo.createVersion(
@@ -167,21 +179,19 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
         latestVersion?.id
       );
 
-      // 7. Attach blocks to new version
-      for (const block of blocksToAttach) {
-        await this.versionBlocksRepo.attachBlockToVersion(
-          {
-            version_id: newVersion.id,
-            block_id: block.blockId,
-            previous_block_id: block.previousBlockId ?? null,
-            previous_version_id: block.previousVersionId ?? null,
-            section_name: block.sectionName ?? null,
-            sort_order: block.sortOrder ?? 0,
-            is_visible: block.isVisible ?? true,
-          },
-          tx
-        );
-      }
+      // 7. Attach blocks to new version (single bulk insert)
+      await this.versionBlocksRepo.attachBlocksToVersion(
+        blocksToAttach.map((block) => ({
+          version_id: newVersion.id,
+          block_id: block.blockId,
+          previous_block_id: block.previousBlockId ?? null,
+          previous_version_id: block.previousVersionId ?? null,
+          section_name: block.sectionName ?? null,
+          sort_order: block.sortOrder ?? 0,
+          is_visible: block.isVisible ?? true,
+        })),
+        tx
+      );
 
       return { versionId: newVersion.id };
     });
@@ -194,63 +204,62 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
     versionId: number,
     options?: { sectionName?: string; blockType?: BlockType; publicOnly?: boolean }
   ): Promise<TypedBlock[]> {
-    return (this.repository as BlocksRepository).withTransaction(async (tx) => {
-      // 1. Get version_blocks with base block info
-      const versionBlocks = await this.versionBlocksRepo.listVersionBlocks(
-        versionId,
-        { sectionName: options?.sectionName, publicOnly: options?.publicOnly },
-        tx
-      );
-
-      // 2. Group by block_type for batch fetching
-      const blocksByType = new Map<BlockType, number[]>();
-      for (const vb of versionBlocks) {
-        const blockType = vb.block_type as BlockType;
-        const ids = blocksByType.get(blockType) || [];
-        ids.push(vb.block_id);
-        blocksByType.set(blockType, ids);
-      }
-
-      // 3. Batch fetch typed data for each block type in parallel
-      const typedDataPromises = Array.from(blocksByType.entries()).map(async ([blockType, blockIds]) => {
-        const repo = this.typedBlockFactory.getRepository(blockType);
-        const typedBlocks = await repo.findManyByBlockIds(blockIds, tx);
-        return { blockType, typedBlocks };
-      });
-
-      const typedDataResults = await Promise.all(typedDataPromises);
-
-      // 4. Build map of block_id -> typed data
-      const typedDataMap = new Map<number, any>();
-      for (const result of typedDataResults) {
-        for (const typedBlock of result.typedBlocks) {
-          typedDataMap.set((typedBlock as any).block_id, typedBlock);
-        }
-      }
-
-      // 5. Combine base + typed data into TypedBlock[]
-      const combined = versionBlocks.map((vb) => {
-        const blockType = vb.block_type as BlockType;
-        const typedData = typedDataMap.get(vb.block_id);
-
-        return {
-          id: vb.block_id,
-          block_type: blockType,
-          content_hash: vb.content_hash,
-          created_at: vb.created_at,
-          data: typedData,
-          section_name: vb.section_name,
-          sort_order: vb.sort_order,
-          is_visible: vb.is_visible,
-          version_id: vb.version_id,
-        } as TypedBlock;
-      });
-
-      if (options?.blockType) {
-        return combined.filter((b) => b.block_type === options.blockType);
-      }
-      return combined;
+    // Read-only and versions are immutable, so no transaction: a transaction pins
+    // one connection and serialises every query (and bypasses Hyperdrive caching).
+    // 1. Get version_blocks with base block info
+    const versionBlocks = await this.versionBlocksRepo.listVersionBlocks(versionId, {
+      sectionName: options?.sectionName,
+      publicOnly: options?.publicOnly,
     });
+
+    // 2. Group by block_type for batch fetching
+    const blocksByType = new Map<BlockType, number[]>();
+    for (const vb of versionBlocks) {
+      const blockType = vb.block_type as BlockType;
+      const ids = blocksByType.get(blockType) || [];
+      ids.push(vb.block_id);
+      blocksByType.set(blockType, ids);
+    }
+
+    // 3. Batch fetch typed data for each block type in parallel
+    const typedDataPromises = Array.from(blocksByType.entries()).map(async ([blockType, blockIds]) => {
+      const repo = this.typedBlockFactory.getRepository(blockType);
+      const typedBlocks = await repo.findManyByBlockIds(blockIds);
+      return { blockType, typedBlocks };
+    });
+
+    const typedDataResults = await Promise.all(typedDataPromises);
+
+    // 4. Build map of block_id -> typed data
+    const typedDataMap = new Map<number, any>();
+    for (const result of typedDataResults) {
+      for (const typedBlock of result.typedBlocks) {
+        typedDataMap.set((typedBlock as any).block_id, typedBlock);
+      }
+    }
+
+    // 5. Combine base + typed data into TypedBlock[]
+    const combined = versionBlocks.map((vb) => {
+      const blockType = vb.block_type as BlockType;
+      const typedData = typedDataMap.get(vb.block_id);
+
+      return {
+        id: vb.block_id,
+        block_type: blockType,
+        content_hash: vb.content_hash,
+        created_at: vb.created_at,
+        data: typedData,
+        section_name: vb.section_name,
+        sort_order: vb.sort_order,
+        is_visible: vb.is_visible,
+        version_id: vb.version_id,
+      } as TypedBlock;
+    });
+
+    if (options?.blockType) {
+      return combined.filter((b) => b.block_type === options.blockType);
+    }
+    return combined;
   }
 
   /**
@@ -262,52 +271,51 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
   ): Promise<TypedBlock[]> {
     if (items.length === 0) return [];
 
-    return (this.repository as BlocksRepository).withTransaction(async (tx) => {
-      const uniqueIds = [...new Set(items.map((item) => item.blockId))];
-      const baseBlocks = await (this.repository as BlocksRepository).findManyByIds(uniqueIds, tx);
-      const baseById = new Map(baseBlocks.map((block) => [block.id, block]));
-      const missing = uniqueIds.filter((id) => !baseById.has(id));
-      if (missing.length > 0) {
-        throw new ServiceError(`Unknown block ids: ${missing.join(', ')}`, null, 422);
+    // Read-only over immutable blocks: no transaction, so the per-type queries run in parallel.
+    const uniqueIds = [...new Set(items.map((item) => item.blockId))];
+    const baseBlocks = await (this.repository as BlocksRepository).findManyByIds(uniqueIds);
+    const baseById = new Map(baseBlocks.map((block) => [block.id, block]));
+    const missing = uniqueIds.filter((id) => !baseById.has(id));
+    if (missing.length > 0) {
+      throw new ServiceError(`Unknown block ids: ${missing.join(', ')}`, null, 422);
+    }
+
+    const blocksByType = new Map<BlockType, number[]>();
+    for (const block of baseBlocks) {
+      const blockType = block.block_type as BlockType;
+      const ids = blocksByType.get(blockType) || [];
+      ids.push(block.id);
+      blocksByType.set(blockType, ids);
+    }
+
+    const typedDataResults = await Promise.all(
+      Array.from(blocksByType.entries()).map(async ([blockType, blockIds]) => {
+        const repo = this.typedBlockFactory.getRepository(blockType);
+        const typedBlocks = await repo.findManyByBlockIds(blockIds);
+        return { typedBlocks };
+      })
+    );
+
+    const typedDataMap = new Map<number, unknown>();
+    for (const result of typedDataResults) {
+      for (const typedBlock of result.typedBlocks) {
+        typedDataMap.set((typedBlock as { block_id: number }).block_id, typedBlock);
       }
+    }
 
-      const blocksByType = new Map<BlockType, number[]>();
-      for (const block of baseBlocks) {
-        const blockType = block.block_type as BlockType;
-        const ids = blocksByType.get(blockType) || [];
-        ids.push(block.id);
-        blocksByType.set(blockType, ids);
-      }
-
-      const typedDataResults = await Promise.all(
-        Array.from(blocksByType.entries()).map(async ([blockType, blockIds]) => {
-          const repo = this.typedBlockFactory.getRepository(blockType);
-          const typedBlocks = await repo.findManyByBlockIds(blockIds, tx);
-          return { typedBlocks };
-        })
-      );
-
-      const typedDataMap = new Map<number, unknown>();
-      for (const result of typedDataResults) {
-        for (const typedBlock of result.typedBlocks) {
-          typedDataMap.set((typedBlock as { block_id: number }).block_id, typedBlock);
-        }
-      }
-
-      return items.map((item, index) => {
-        const base = baseById.get(item.blockId)!;
-        return {
-          id: base.id,
-          block_type: base.block_type as BlockType,
-          content_hash: base.content_hash,
-          created_at: base.created_at,
-          data: typedDataMap.get(item.blockId),
-          section_name: item.sectionName ?? null,
-          sort_order: item.sortOrder ?? index,
-          is_visible: true,
-          version_id: versionId ?? 0,
-        } as TypedBlock;
-      });
+    return items.map((item, index) => {
+      const base = baseById.get(item.blockId)!;
+      return {
+        id: base.id,
+        block_type: base.block_type as BlockType,
+        content_hash: base.content_hash,
+        created_at: base.created_at,
+        data: typedDataMap.get(item.blockId),
+        section_name: item.sectionName ?? null,
+        sort_order: item.sortOrder ?? index,
+        is_visible: true,
+        version_id: versionId ?? 0,
+      } as TypedBlock;
     });
   }
 
@@ -375,20 +383,18 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
         tx
       );
 
-      for (const block of sourceBlocks) {
-        await this.versionBlocksRepo.attachBlockToVersion(
-          {
-            version_id: newVersion.id,
-            block_id: block.block_id,
-            previous_block_id: null,
-            previous_version_id: latestVersion?.id ?? null,
-            section_name: block.section_name ?? null,
-            sort_order: block.sort_order ?? 0,
-            is_visible: block.is_visible ?? true,
-          },
-          tx
-        );
-      }
+      await this.versionBlocksRepo.attachBlocksToVersion(
+        sourceBlocks.map((block) => ({
+          version_id: newVersion.id,
+          block_id: block.block_id,
+          previous_block_id: null,
+          previous_version_id: latestVersion?.id ?? null,
+          section_name: block.section_name ?? null,
+          sort_order: block.sort_order ?? 0,
+          is_visible: block.is_visible ?? true,
+        })),
+        tx
+      );
 
       return { versionId: newVersion.id };
     });
@@ -410,29 +416,8 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
     tx?: Prisma.TransactionClient
   ): Promise<{ blockId: number }> {
     const run = async (client: Prisma.TransactionClient) => {
-      const schema = BLOCK_SCHEMAS[blockType];
-      if (!schema) {
-        throw new ServiceError(`Unknown block type: ${blockType}`, null, 400);
-      }
-
-      const validatedData = schema.parse(data);
-      const hash = (this.repository as BlocksRepository).computeContentHash(blockType, validatedData);
-      let baseBlock = await (this.repository as BlocksRepository).findBlockByHash(hash, client);
-
-      if (!baseBlock) {
-        baseBlock = await (this.repository as BlocksRepository).createBaseBlock(
-          {
-            block_type: blockType,
-            content_hash: hash,
-          },
-          client
-        );
-
-        const typedRepo = this.typedBlockFactory.getRepository(blockType);
-        await typedRepo.create(baseBlock.id, validatedData as Record<string, unknown>, client);
-      }
-
-      return { blockId: baseBlock.id };
+      const [blockId] = await this.ensureTypedBlocks([{ blockType, data }], client);
+      return { blockId: blockId! };
     };
 
     if (tx) return run(tx);
@@ -443,71 +428,40 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
   // Private Helper Methods
   // ========================================================================
 
-  private async processBlockCreations(
-    creations: CreateBlockInput[],
+  /**
+   * Find or create the immutable block for each entry; ids come back in input order.
+   * Blocks are shared between profiles, so entries are handled in hash order: two
+   * overlapping saves then wait for each other instead of deadlocking.
+   */
+  private async ensureTypedBlocks(
+    entries: { blockType: BlockType; data: Record<string, unknown> }[],
     tx: Prisma.TransactionClient
-  ): Promise<ProcessedBlock[]> {
-    const results: ProcessedBlock[] = [];
-
-    for (const creation of creations) {
-      const { blockId } = await this.ensureTypedBlock(creation.blockType, creation.data, tx);
-      results.push({
-        blockId,
-        sectionName: creation.sectionName,
-        sortOrder: creation.sortOrder,
-        isVisible: creation.isVisible ?? true,
-      });
-    }
-
-    return results;
-  }
-
-  private async processBlockUpdates(
-    updates: UpdateBlockInput[],
-    tx: Prisma.TransactionClient
-  ): Promise<ProcessedBlock[]> {
-    const results: ProcessedBlock[] = [];
-
-    for (const update of updates) {
-      // Validate data against schema
-      const schema = BLOCK_SCHEMAS[update.blockType];
+  ): Promise<number[]> {
+    const repository = this.repository as BlocksRepository;
+    const prepared = entries.map(({ blockType, data }, index) => {
+      const schema = BLOCK_SCHEMAS[blockType];
       if (!schema) {
-        throw new ServiceError(`Unknown block type: ${update.blockType}`, null, 400);
+        throw new ServiceError(`Unknown block type: ${blockType}`, null, 400);
       }
+      const validated = schema.parse(data) as Record<string, unknown>;
+      return { index, blockType, data: validated, hash: repository.computeContentHash(blockType, validated) };
+    });
+    prepared.sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : 0));
 
-      const validatedData = schema.parse(update.data);
-
-      // Compute content hash
-      const hash = (this.repository as BlocksRepository).computeContentHash(update.blockType, validatedData);
-
-      // Check for existing block (deduplication)
-      let baseBlock = await (this.repository as BlocksRepository).findBlockByHash(hash, tx);
-
-      if (!baseBlock) {
-        // Create new base block (immutable update)
-        baseBlock = await (this.repository as BlocksRepository).createBaseBlock(
-          {
-            block_type: update.blockType,
-            content_hash: hash,
-          },
-          tx
-        );
-
-        // Create typed block data
-        const typedRepo = this.typedBlockFactory.getRepository(update.blockType);
-        await typedRepo.create(baseBlock.id, validatedData, tx);
+    const ids = new Array<number>(entries.length);
+    for (const { index, blockType, data, hash } of prepared) {
+      const existing = await repository.findBlockByHash(hash, tx);
+      if (existing) {
+        ids[index] = existing.id;
+        continue;
       }
-
-      results.push({
-        blockId: baseBlock.id,
-        previousBlockId: update.parentBlockId,
-        sectionName: update.sectionName,
-        sortOrder: update.sortOrder,
-        isVisible: update.isVisible ?? true,
-      });
+      const block = await repository.createBaseBlockIfMissing({ block_type: blockType, content_hash: hash }, tx);
+      if (block.created) {
+        await this.typedBlockFactory.getRepository(blockType).create(block.id, data, tx);
+      }
+      ids[index] = block.id;
     }
-
-    return results;
+    return ids;
   }
 
   private computeBlocksToAttach(
@@ -560,6 +514,8 @@ export class ProfileBlockService extends BaseService<BlockEntity> {
       });
     }
 
-    return blocksToAttach;
+    // Entries with identical content are the same block, which a version can hold only
+    // once. Keep a single copy, with the settings from the latest change.
+    return [...new Map(blocksToAttach.map((block) => [block.blockId, block])).values()];
   }
 }

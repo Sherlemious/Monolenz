@@ -3,13 +3,25 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Briefcase, Plus } from 'lucide-react';
+import { Briefcase, Download, Eye, EyeOff, Plus, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Application, ApplicationStatus, Resume } from '@monolenz/types/entities';
 import { PageHeader } from '@/app/components/dashboard/PageHeader';
 import { ApplicationDialog, type ApplicationDraft } from '@/app/components/applications/ApplicationDialog';
 import { KanbanBoard } from '@/app/components/applications/KanbanBoard';
-import { BOARD_STATUSES, compareFollowUps, followUpTone, formatDay } from '@/app/components/applications/statuses';
+import {
+  BOARD_STATUSES,
+  CLOSED_STATUSES,
+  OPEN_STATUSES,
+  compareFollowUps,
+  followUpTone,
+  formatDay,
+  summarizeResponses,
+  todayKey,
+} from '@/app/components/applications/statuses';
+import { triggerBlobDownload } from '@/app/components/resumes/blockLabels';
+import { applicationsToCsv } from '@/lib/export/applications-csv';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useApiClient } from '@/lib/hooks/useApiClient';
 import { createApplicationApi } from '@/lib/api/applications';
@@ -76,6 +88,19 @@ function ApplicationsBoard() {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropStatus, setDropStatus] = useState<ApplicationStatus | null>(null);
   const openedFromQuery = useRef(false);
+  const [query, setQuery] = useState('');
+  const [showClosed, setShowClosed] = useState(true);
+
+  // Remember whether closed lanes are shown.
+  useEffect(() => {
+    if (window.localStorage.getItem('monolenz:applications-show-closed') === '0') setShowClosed(false);
+  }, []);
+  function toggleClosed() {
+    setShowClosed((current) => {
+      window.localStorage.setItem('monolenz:applications-show-closed', current ? '0' : '1');
+      return !current;
+    });
+  }
 
   const load = useCallback(async () => {
     try {
@@ -111,16 +136,35 @@ function ApplicationsBoard() {
     setDialogOpen(true);
   }, [requestedResume, applications]);
 
+  const needle = query.trim().toLowerCase();
   const grouped = useMemo(() => {
     const byStatus = new Map<ApplicationStatus, Application[]>();
     for (const status of BOARD_STATUSES) byStatus.set(status, []);
     for (const application of applications ?? []) {
+      if (
+        needle &&
+        ![application.role, application.company, application.location, application.notes].some((field) =>
+          field?.toLowerCase().includes(needle)
+        )
+      ) {
+        continue;
+      }
       const bucket = byStatus.get(application.status);
       if (bucket) bucket.push(application);
     }
     for (const bucket of byStatus.values()) bucket.sort(compareFollowUps);
     return byStatus;
-  }, [applications]);
+  }, [applications, needle]);
+
+  const closedCount = (applications ?? []).filter((item) => CLOSED_STATUSES.includes(item.status)).length;
+  const activeCount = (applications ?? []).length - closedCount;
+
+  const responses = useMemo(() => summarizeResponses(applications ?? []), [applications]);
+
+  function exportCsv() {
+    const csv = applicationsToCsv(applications ?? []);
+    triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `applications-${todayKey()}.csv`);
+  }
 
   const attention = useMemo(
     () =>
@@ -218,19 +262,71 @@ function ApplicationsBoard() {
       <div className='shrink-0'>
         <PageHeader
           title='Applications'
-          description='Drag a card when the status changes. Click it to edit the role, resume, and follow-up.'
+          description='Drag a card (or use its ⋯ menu) when the status changes. Click it to edit the role, resume, and follow-up.'
           actions={
-            <Button onClick={() => openCreate('saved')} disabled={applications === null}>
-              <Plus className='size-4' />
-              Log application
-            </Button>
+            <>
+              <Button variant='outline' onClick={exportCsv} disabled={!applications?.length}>
+                <Download className='size-4' />
+                Export CSV
+              </Button>
+              <Button onClick={() => openCreate('saved')} disabled={applications === null}>
+                <Plus className='size-4' />
+                Log application
+              </Button>
+            </>
           }
         />
       </div>
 
       <div className='flex min-h-0 flex-1 flex-col px-4 pb-4 md:px-6'>
+        <div className='mb-3 flex flex-wrap items-center gap-2'>
+          <div className='relative w-full sm:w-72'>
+            <Search
+              className='pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground'
+              aria-hidden
+            />
+            <Input
+              type='search'
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setQuery('');
+              }}
+              placeholder='Search role, company, notes…'
+              aria-label='Search applications'
+              className='h-9 pl-8 pr-8 [&::-webkit-search-cancel-button]:hidden'
+            />
+            {query && (
+              <button
+                type='button'
+                onClick={() => setQuery('')}
+                aria-label='Clear search'
+                className='absolute right-1.5 top-1/2 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground'
+              >
+                <X className='size-3.5' />
+              </button>
+            )}
+          </div>
+          <span className='text-[12px] text-muted-foreground tabular-nums'>
+            {activeCount} active{closedCount > 0 ? ` · ${closedCount} closed` : ''}
+            {responses.responseRate !== null &&
+              ` · heard back from ${responses.heardBack} of ${responses.sent} (${responses.responseRate}%)`}
+          </span>
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            onClick={toggleClosed}
+            aria-pressed={showClosed}
+            className='ml-auto h-8 gap-1.5 text-[12px] text-muted-foreground'
+          >
+            {showClosed ? <EyeOff className='size-3.5' /> : <Eye className='size-3.5' />}
+            {showClosed ? 'Hide closed' : `Show closed${closedCount ? ` (${closedCount})` : ''}`}
+          </Button>
+        </div>
+
         {attention.length > 0 && (
-          <div className='mb-3 flex items-center gap-2 overflow-x-auto'>
+          <div className='mb-3 flex items-center gap-2 overflow-x-auto scrollbar-none'>
             <span className='shrink-0 text-[12px] text-muted-foreground'>Due</span>
             {attention.map((item) => {
               const tone = followUpTone(item.follow_up_on, item.status);
@@ -257,7 +353,10 @@ function ApplicationsBoard() {
         {applications === null ? (
           <div className='flex min-h-0 flex-1 gap-3 overflow-hidden'>
             {BOARD_STATUSES.map((status) => (
-              <div key={status} className='h-full w-[272px] shrink-0 rounded-xl bg-secondary animate-pulse' />
+              <div
+                key={status}
+                className='h-full min-w-[min(85vw,264px)] max-w-[340px] flex-1 shrink-0 rounded-xl bg-secondary animate-pulse'
+              />
             ))}
           </div>
         ) : (
@@ -274,6 +373,8 @@ function ApplicationsBoard() {
             onMove={(id, status) => void moveApplication(id, status)}
             onOpen={openEdit}
             onCreate={openCreate}
+            statuses={showClosed ? BOARD_STATUSES : OPEN_STATUSES}
+            emptyLabel={needle ? 'No matches.' : undefined}
           />
         )}
       </div>

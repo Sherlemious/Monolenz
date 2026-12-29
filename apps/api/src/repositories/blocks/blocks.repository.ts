@@ -19,8 +19,13 @@ export class BlocksRepository extends BaseRepository<BlockEntity> {
     return [];
   }
 
+  /**
+   * Interactive transaction with a realistic budget. Prisma's default 5s timeout
+   * is too tight on Workers, where every statement is a round trip to the
+   * database region; a saved version must never 500 just for being slow.
+   */
   async withTransaction<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
-    return this.prisma.$transaction(fn);
+    return this.prisma.$transaction(fn, { maxWait: 10_000, timeout: 30_000 });
   }
 
   async findBlockByHash(contentHash: string, tx?: Prisma.TransactionClient): Promise<BlockEntity | null> {
@@ -34,17 +39,19 @@ export class BlocksRepository extends BaseRepository<BlockEntity> {
     return prisma.blocks.findMany({ where: { id: { in: ids } } });
   }
 
-  async createBaseBlock(
+  /**
+   * Insert the base block unless one with this content already exists. When another
+   * transaction is adding the same content, the insert waits for it and then reuses
+   * its block. `created` tells the caller whether it still has to add the typed data.
+   */
+  async createBaseBlockIfMissing(
     data: { block_type: BlockType; content_hash: string },
     tx?: Prisma.TransactionClient
-  ): Promise<BlockEntity> {
-    const prisma = (tx || this.prisma) as any;
-    return prisma.blocks.create({
-      data: {
-        block_type: data.block_type,
-        content_hash: data.content_hash,
-      },
-    });
+  ): Promise<{ id: number; created: boolean }> {
+    const prisma = tx || this.prisma;
+    const { count } = await prisma.blocks.createMany({ data: [data], skipDuplicates: true });
+    const { id } = await prisma.blocks.findUniqueOrThrow({ where: { content_hash: data.content_hash } });
+    return { id, created: count > 0 };
   }
 
   computeContentHash(blockType: BlockType, data: unknown): string {

@@ -18,7 +18,7 @@ export function PageHeader({ title, description, actions, eyebrow, maxWidth }: P
         <h1 className='text-[26px] font-semibold tracking-[-0.02em] text-foreground'>{title}</h1>
         {description && <p className='mt-1 text-sm text-muted-foreground max-w-xl'>{description}</p>}
       </div>
-      {actions && <div className='flex items-center gap-2 shrink-0'>{actions}</div>}
+      {actions && <div className='flex flex-wrap items-center gap-2 sm:shrink-0 sm:flex-nowrap'>{actions}</div>}
     </div>
   );
 }

@@ -23,6 +23,28 @@ export interface AttachBlockToVersionInput {
 export class VersionBlocksRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /**
+   * Attach many blocks to a version in ONE insert. Creating them one by one with
+   * relation `connect`s cost ~5 round trips per block (141 queries to save a
+   * 24-entry profile), which blew Prisma's transaction timeout on Workers.
+   */
+  async attachBlocksToVersion(inputs: AttachBlockToVersionInput[], tx?: Prisma.TransactionClient): Promise<number> {
+    if (inputs.length === 0) return 0;
+    const p = (tx || this.prisma) as any;
+    const { count } = await p.version_blocks.createMany({
+      data: inputs.map((input) => ({
+        version_id: input.version_id,
+        block_id: input.block_id,
+        previous_block_id: input.previous_block_id ?? null,
+        previous_version_id: input.previous_version_id ?? null,
+        is_visible: input.is_visible ?? true,
+        section_name: input.section_name ?? null,
+        sort_order: input.sort_order ?? 0,
+      })),
+    });
+    return count;
+  }
+
   async attachBlockToVersion(
     input: AttachBlockToVersionInput,
     tx?: Prisma.TransactionClient
@@ -81,18 +103,11 @@ export class VersionBlocksRepository {
 
     const versionBlocks = await p.version_blocks.findMany({
       where: whereClause,
+      // Base block columns only. Typed data is fetched per block type by the
+      // service; including all 8 typed relations here cost 8 extra round trips.
       include: {
         blocks_version_blocks_block_idToblocks: {
-          include: {
-            block_awards: true,
-            block_certifications: true,
-            block_educations: true,
-            block_languages: true,
-            block_projects: true,
-            block_skills: true,
-            block_volunteers: true,
-            block_work_experiences: true,
-          },
+          select: { block_type: true, content_hash: true, created_at: true },
         },
       },
       orderBy: [{ section_name: 'asc' }, { sort_order: 'asc' }, { created_at: 'asc' }],
@@ -109,8 +124,6 @@ export class VersionBlocksRepository {
       content_hash: vb.blocks_version_blocks_block_idToblocks?.content_hash,
       block_created_at: vb.blocks_version_blocks_block_idToblocks?.created_at,
       added_to_version_at: vb.created_at,
-      // Include all block type-specific data
-      block_data: vb.blocks_version_blocks_block_idToblocks,
     }));
   }
 

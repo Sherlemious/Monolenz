@@ -135,6 +135,27 @@ export class ResumeService {
     return this.toDetail(record);
   }
 
+  /** Copy a resume, entries and all, as a starting point for a new variant. */
+  async duplicateMine(id: string, context: ServiceContext): Promise<ResumeDetail> {
+    const profileId = this.requireUser(context);
+    const existing = await this.requireOwnedResume(id, profileId);
+
+    const suffix = ' (copy)';
+    const record = await this.resumeRepo.create({
+      profile_id: profileId,
+      name: `${existing.name.slice(0, 255 - suffix.length)}${suffix}`,
+      template_id: existing.template_id,
+      source_version_id: existing.source_version_id,
+      blocks: existing.resume_blocks.map(({ block_id, sort_order, section_name }) => ({
+        block_id,
+        sort_order,
+        section_name,
+      })),
+    });
+
+    return this.toDetail(record);
+  }
+
   async deleteMine(id: string, context: ServiceContext): Promise<void> {
     const profileId = this.requireUser(context);
     await this.requireOwnedResume(id, profileId);

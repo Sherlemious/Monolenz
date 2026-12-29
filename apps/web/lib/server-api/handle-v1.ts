@@ -18,11 +18,11 @@ import {
   applicationUpdateSchema,
 } from '@monolenz/types/validation/application-schemas';
 import { z } from 'zod';
-import { authService, profileLinkService } from 'api/core';
+import { ServiceError, authService, clearRateLimit, consumeRateLimit, profileLinkService } from 'api/core';
 import { jsonError, jsonFromError, jsonSuccess, pdfResponse } from './http';
 import { getRequestUser, requireUser, serviceContext } from './auth';
 import { getApplicationService, getProfileServices, getResumeService } from './services';
-import { assertRateLimit } from './rate-limit';
+import { getClientIp } from './client-ip';
 
 const linkInputSchema = z.string().trim().min(1, 'URL is required').max(500, 'URL is too long');
 const syncLinksSchema = z.array(
@@ -52,12 +52,41 @@ function requiredSegment(segments: string[], index: number) {
   return value;
 }
 
+/** Far above any real profile, and small enough that parsing and validating it is cheap. */
+const MAX_BODY_BYTES = 1024 * 1024;
+
 async function readJson(request: Request) {
+  const tooLarge = () => new ServiceError('Request body is too large', null, 413);
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) throw tooLarge();
+
+  // content-length can be missing or wrong, so count what actually arrives.
+  const reader = request.body?.getReader();
+  if (!reader) return {};
+  const decoder = new TextDecoder();
+  let received = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    received += value.byteLength;
+    if (received > MAX_BODY_BYTES) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+
   try {
-    return await request.json();
+    return JSON.parse(text + decoder.decode()) ?? {};
   } catch {
     return {};
   }
+}
+
+function accountKey(email: unknown) {
+  return String(email || '')
+    .trim()
+    .toLowerCase();
 }
 
 function siteUrl(request: Request) {
@@ -108,14 +137,21 @@ async function handleAuth(request: Request, method: string, segments: string[]) 
   const route = segments.join('/');
 
   if (method === 'POST' && route === 'register') {
+    await consumeRateLimit('registerPerIp', await getClientIp(request));
     const body = (await readJson(request)) as { email?: string; password?: string };
     const result = await authService.register(String(body.email || ''), String(body.password || ''));
     return jsonSuccess(result, 'Account created', HTTP_STATUS_CODES.CREATED);
   }
 
   if (method === 'POST' && route === 'login') {
+    const ip = await getClientIp(request);
+    await consumeRateLimit('loginPerIp', ip);
     const body = (await readJson(request)) as { email?: string; password?: string };
+    // Per IP *and* account, so nobody can lock someone else out of their account.
+    const attempt = `${ip}:${accountKey(body.email)}`;
+    await consumeRateLimit('loginPerAccount', attempt);
     const result = await authService.login(String(body.email || ''), String(body.password || ''));
+    await clearRateLimit('loginPerAccount', attempt);
     return jsonSuccess(result, 'Logged in');
   }
 
@@ -125,12 +161,15 @@ async function handleAuth(request: Request, method: string, segments: string[]) 
   }
 
   if (method === 'POST' && route === 'forgot-password') {
+    await consumeRateLimit('forgotPerIp', await getClientIp(request));
     const body = (await readJson(request)) as { email?: string };
+    await consumeRateLimit('forgotPerAccount', accountKey(body.email));
     const result = await authService.requestPasswordReset(String(body.email || ''), siteUrl(request));
     return jsonSuccess(result, 'If that email exists, a reset link was sent.');
   }
 
   if (method === 'POST' && route === 'reset-password') {
+    await consumeRateLimit('resetPerIp', await getClientIp(request));
     const body = (await readJson(request)) as { token?: string; password?: string };
     await authService.resetPassword(String(body.token || ''), String(body.password || ''));
     return jsonSuccess(null, 'Password updated');
@@ -138,6 +177,7 @@ async function handleAuth(request: Request, method: string, segments: string[]) 
 
   if (method === 'POST' && route === 'change-password') {
     const user = await requireAuth(request);
+    await consumeRateLimit('passwordPerUser', user.id);
     const body = authSchemas.changePassword.parse(await readJson(request));
     await authService.changePassword(user.id, body.currentPassword, body.newPassword);
     return jsonSuccess(null, 'Password updated');
@@ -145,6 +185,7 @@ async function handleAuth(request: Request, method: string, segments: string[]) 
 
   if (method === 'POST' && route === 'delete-account') {
     const user = await requireAuth(request);
+    await consumeRateLimit('passwordPerUser', user.id);
     const body = authSchemas.deleteAccount.parse(await readJson(request));
     await authService.deleteAccount(user.id, body.password);
     return jsonSuccess(null, 'Account deleted');
@@ -345,17 +386,22 @@ async function handleResumes(request: Request, method: string, segments: string[
     const { id } = resumeIdParamsSchema.parse({ id: requiredSegment(segments, 0) });
 
     if (method === 'POST' && segments.length === 2 && segments[1] === 'tailor') {
-      assertRateLimit(`tailor:${user.id}`, 15, 15 * 60 * 1000);
+      await consumeRateLimit('tailorPerUser', user.id);
       const body = resumeTailorSchema.parse(await readJson(request));
       const proposal = await resumeService.proposeTailor(id, body, context);
       return jsonSuccess(proposal, 'Tailor proposal generated');
     }
 
     if (method === 'POST' && segments.length === 3 && segments[1] === 'tailor' && segments[2] === 'apply') {
-      assertRateLimit(`tailor:${user.id}`, 15, 15 * 60 * 1000);
+      await consumeRateLimit('tailorPerUser', user.id);
       const body = resumeTailorApplySchema.parse(await readJson(request));
       const resume = await resumeService.applyTailor(id, body, context);
       return jsonSuccess(resume, 'Tailored resume created', HTTP_STATUS_CODES.CREATED);
+    }
+
+    if (method === 'POST' && segments.length === 2 && segments[1] === 'duplicate') {
+      const resume = await resumeService.duplicateMine(id, context);
+      return jsonSuccess(resume, 'Resume duplicated successfully', HTTP_STATUS_CODES.CREATED);
     }
 
     if (method === 'GET' && segments.length === 2 && segments[1] === 'pdf') {

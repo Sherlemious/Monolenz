@@ -56,6 +56,11 @@ class ResumeController {
     return res.success(resume, 'Resume updated successfully');
   });
 
+  duplicate = asyncHandler(async (req: Request, res: Response) => {
+    const resume = await this.resumeService.duplicateMine(req.validatedParams.id, contextFrom(req));
+    return res.success(resume, 'Resume duplicated successfully');
+  });
+
   delete = asyncHandler(async (req: Request, res: Response) => {
     await this.resumeService.deleteMine(req.validatedParams.id, contextFrom(req));
     return res.success(null, 'Resume deleted successfully');

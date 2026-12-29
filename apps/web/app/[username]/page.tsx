@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -12,6 +13,13 @@ function getSiteUrl(): string {
   return (process.env.NEXT_PUBLIC_SITE_URL || 'https://monolenz.sherlemious.com').replace(/\/$/, '');
 }
 
+// generateMetadata and the page both need the profile; cache() makes it one
+// API call (and one DB client) per request instead of two.
+const loadPublicProfile = cache(async (username: string) => {
+  const client = await createServerApiClient();
+  return createProfileApi(client).getPublicProfile(username);
+});
+
 // ============================================================================
 // Metadata
 // ============================================================================
@@ -22,9 +30,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { username } = await params;
-  const client = await createServerApiClient();
-  const profileApi = createProfileApi(client);
-  const profile = await profileApi.getPublicProfile(username);
+  const profile = await loadPublicProfile(username);
 
   if (!profile) {
     return { title: 'Profile Not Found | Monolenz' };
@@ -64,7 +70,7 @@ export default async function PublicProfilePage({ params }: PageProps) {
   const profileApi = createProfileApi(client);
 
   const [profile, latestVersion] = await Promise.all([
-    profileApi.getPublicProfile(username),
+    loadPublicProfile(username),
     profileApi.getLatestVersion(username),
   ]);
 

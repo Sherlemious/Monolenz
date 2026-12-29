@@ -5,7 +5,6 @@ import { PostHogProvider } from '@/app/providers/PostHogProvider';
 import { ThemeProvider } from '@/app/providers/theme-provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from 'sonner';
-import { Suspense } from 'react';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -71,14 +70,12 @@ export default function RootLayout({
       </head>
       <body className={`${inter.variable} ${jetbrainsMono.variable} ${instrumentSerif.variable}`}>
         <ThemeProvider>
-          <Suspense fallback={null}>
-            <PostHogProvider>
-              <TooltipProvider>
-                {children}
-                <Toaster position='bottom-right' richColors />
-              </TooltipProvider>
-            </PostHogProvider>
-          </Suspense>
+          <PostHogProvider>
+            <TooltipProvider>
+              {children}
+              <Toaster position='bottom-right' richColors />
+            </TooltipProvider>
+          </PostHogProvider>
         </ThemeProvider>
       </body>
     </html>
