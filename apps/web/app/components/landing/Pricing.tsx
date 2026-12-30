@@ -4,7 +4,7 @@ import { billingService, isLlmConfigured } from 'api/core';
 import type { BillingOffer } from '@monolenz/types/entities';
 import { Button } from '@/components/ui/button';
 import { formatPrice, planFeatures } from '@/lib/billing';
-import { cn } from '@/lib/utils';
+import { SectionHeading } from './SectionHeading';
 
 export default async function PricingSection() {
   const offer = await billingService.getOffer().catch((): BillingOffer => ({ enabled: false, prices: [] }));
@@ -15,28 +15,28 @@ export default async function PricingSection() {
   const onSale = offer.enabled && Boolean(main);
 
   return (
-    <section id='pricing' className='scroll-mt-16 border-t border-border-strong'>
-      <div className='mx-auto max-w-[1240px] px-4 py-24 sm:px-6 md:py-32'>
-        <div className='max-w-[46rem]'>
-          <h2 className='display max-w-[14ch] text-[clamp(2.25rem,1.5rem+2.8vw,3.75rem)]'>
-            {onSale ? 'Free to keep. Pro while you apply.' : 'Free for now'}
-          </h2>
-          <p className='mt-6 max-w-[56ch] text-lg leading-relaxed text-fg-muted'>
-            {onSale
-              ? 'Your profile, public page and resumes cost nothing. Upgrade for a job search and cancel when you have the job.'
-              : 'Everything in Monolenz is free while we get paid plans ready. The free plan stays.'}
-          </p>
-        </div>
+    <section id='pricing' className='scroll-mt-20 border-t border-border'>
+      <div className='mx-auto max-w-[1200px] px-4 sm:px-6 py-20 md:py-28'>
+        <SectionHeading
+          align='center'
+          eyebrow='Pricing'
+          title={onSale ? 'Free to keep. Pro when you are applying.' : 'Free for now.'}
+          description={
+            onSale
+              ? 'Your profile, public page and resumes cost nothing. Upgrade for a job search, cancel when you have the job.'
+              : 'Everything in Monolenz is free while we get paid plans ready. The free plan stays.'
+          }
+        />
 
-        <div className='mt-14 grid gap-5 md:grid-cols-2 md:items-start'>
+        <div className='mx-auto mt-14 grid max-w-4xl gap-4 md:grid-cols-2'>
           <Plan
             name='Free'
             price={main ? formatPrice({ ...main, amount: 0 }) : '$0'}
             note='No card needed'
             features={planFeatures('free', isLlmConfigured())}
           >
-            <Button size='lg' variant='outline' className='w-full border-border-strong bg-transparent' asChild>
-              <Link href='/signup'>Create my page</Link>
+            <Button size='lg' variant={onSale ? 'outline' : 'default'} className='w-full' asChild>
+              <Link href='/signup'>Create your profile</Link>
             </Button>
           </Plan>
           <Plan
@@ -53,11 +53,7 @@ export default async function PricingSection() {
             features={planFeatures('pro', isLlmConfigured())}
             highlight
           >
-            <Button
-              size='lg'
-              className='w-full bg-[var(--paper-ink)] text-white hover:bg-[var(--paper-ink)]/85'
-              asChild
-            >
+            <Button size='lg' variant={onSale ? 'default' : 'outline'} className='w-full' asChild>
               <Link href='/signup'>{onSale ? 'Start free, upgrade later' : 'Try it now'}</Link>
             </Button>
           </Plan>
@@ -84,29 +80,20 @@ function Plan({
   highlight?: boolean;
   children: React.ReactNode;
 }) {
-  const muted = highlight ? 'text-[var(--paper-muted)]' : 'text-fg-muted';
   return (
     <div
-      className={cn('flex h-full flex-col rounded-[3px] p-7 sm:p-9', highlight ? 'paper' : 'ring-1 ring-border-strong')}
+      className={`flex flex-col rounded-xl border bg-surface p-7 ${highlight ? 'border-accent-border shadow-[var(--shadow-2)]' : 'border-border'}`}
     >
-      <h3 className='text-xl font-semibold'>
-        {highlight ? (
-          <span className='marker' data-on='true'>
-            {name}
-          </span>
-        ) : (
-          name
-        )}
-      </h3>
-      <div className='mt-5 flex items-baseline gap-2'>
-        <span className='display text-6xl'>{price ?? 'Soon'}</span>
-        {price && per && <span className={muted}>per {per}</span>}
+      <h3 className='text-lg font-semibold'>{name}</h3>
+      <div className='mt-5 flex items-baseline gap-1.5'>
+        <span className='text-5xl font-semibold tracking-[-0.04em]'>{price ?? 'Soon'}</span>
+        {price && per && <span className='text-sm text-fg-muted'>per {per}</span>}
       </div>
-      <p className={cn('mt-2', muted)}>{note}</p>
-      <ul className='mt-7 mb-9 space-y-3'>
+      <p className='mt-2 text-sm text-fg-muted'>{note}</p>
+      <ul className='mt-7 mb-8 space-y-3 text-sm'>
         {features.map((feature) => (
-          <li key={feature} className='flex items-start gap-3'>
-            <Check className='mt-1 size-4 shrink-0' aria-hidden />
+          <li key={feature} className='flex items-start gap-2.5'>
+            <Check className='mt-0.5 size-4 shrink-0 text-accent-ml' aria-hidden />
             {feature}
           </li>
         ))}

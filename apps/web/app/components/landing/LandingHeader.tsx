@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 
 const navLinks = [
   { href: '/#how-it-works', label: 'How it works' },
-  { href: '/#features', label: 'Your data' },
+  { href: '/#features', label: 'Features' },
   { href: '/#pricing', label: 'Pricing' },
   { href: '/#faq', label: 'FAQ' },
 ];
@@ -54,11 +54,11 @@ const LandingHeader: React.FC = () => {
       className={cn(
         'fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,backdrop-filter] duration-200',
         scrolled || mobileOpen
-          ? 'bg-background border-b border-border-strong'
-          : 'bg-background border-b border-transparent'
+          ? 'bg-background/80 backdrop-blur-[14px] border-b border-border'
+          : 'bg-transparent border-b border-transparent'
       )}
     >
-      <div className='mx-auto flex h-16 max-w-[1240px] items-center justify-between px-4 sm:px-6'>
+      <div className='mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-6'>
         <Link href='/' className='hover:opacity-80 transition-opacity' aria-label='Monolenz home'>
           <MonolenzLockup height={24} />
         </Link>
@@ -81,7 +81,7 @@ const LandingHeader: React.FC = () => {
             <Link href='/login'>Sign in</Link>
           </Button>
           <Button asChild>
-            <Link href='/signup'>Create account</Link>
+            <Link href='/signup'>Get started</Link>
           </Button>
         </div>
 
@@ -118,7 +118,7 @@ const LandingHeader: React.FC = () => {
               <Link href='/login'>Sign in</Link>
             </Button>
             <Button asChild>
-              <Link href='/signup'>Create account</Link>
+              <Link href='/signup'>Get started</Link>
             </Button>
           </div>
         </div>

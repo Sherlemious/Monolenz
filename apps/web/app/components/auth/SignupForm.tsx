@@ -1,13 +1,12 @@
 'use client';
 
-import { useActionState, useEffect, useState } from 'react';
+import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { signup, type AuthActionState as SignupActionState } from '@/app/(auth)/actions';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input, Label } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
-import { SITE_HOST, rememberedUsername } from '@/lib/onboarding-draft';
 import { LEGAL } from '@/lib/site';
 import { Button } from '@/components/ui/button';
 
@@ -24,8 +23,6 @@ const initialState: SignupActionState = {};
 
 export default function SignupForm() {
   const [state, formAction] = useActionState(signup, initialState);
-  const [username, setUsername] = useState<string | null>(null);
-  useEffect(() => setUsername(rememberedUsername()), []);
 
   return (
     <Card className='w-full max-w-sm bg-transparent border-0 shadow-none rounded-none py-0 gap-0'>
@@ -33,15 +30,7 @@ export default function SignupForm() {
         <CardTitle className='font-serif text-[36px] font-normal leading-[1.05] tracking-[-0.01em]'>
           Create account
         </CardTitle>
-        <CardDescription className='break-words'>
-          {username ? (
-            <>
-              For your page at {SITE_HOST}/<strong className='font-medium text-foreground'>{username}</strong>
-            </>
-          ) : (
-            'Get started with Monolenz'
-          )}
-        </CardDescription>
+        <CardDescription>Get started with Monolenz</CardDescription>
       </CardHeader>
       <CardContent className='px-0 pb-0'>
         {state?.error && (
