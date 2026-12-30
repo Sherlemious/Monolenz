@@ -12,6 +12,8 @@
 # Windows wrangler config dir: %APPDATA%/xdg.config/.wrangler
 set -eu
 mkdir -p /work
+# Files deleted from the repo must not live on in the volume. Installed packages may.
+find /work -name node_modules -prune -o -type f -exec rm -f {} +
 cd /src
 tar --exclude=node_modules --exclude=.next --exclude=.open-next --exclude=.wrangler --exclude=.git \
     --exclude=.turbo --exclude=dist --exclude='.env' --exclude='.env.*' --exclude='.dev.vars*' \

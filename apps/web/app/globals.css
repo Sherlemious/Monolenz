@@ -289,7 +289,8 @@ body {
   }
 
   body {
-    font-family: var(--font-sans);
+    /* Not var(--font-sans): "@theme inline" does not emit it as a variable. */
+    font-family: var(--font-inter), system-ui, sans-serif;
     font-feature-settings: 'ss01', 'cv11';
     -webkit-font-smoothing: antialiased;
     @apply bg-background text-foreground;
@@ -305,7 +306,7 @@ body {
 
   code,
   kbd {
-    font-family: var(--font-mono);
+    font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
   }
 
   ::selection {

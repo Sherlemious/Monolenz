@@ -16,6 +16,7 @@ import { ApiError, describeApiError } from '@/lib/api/common';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { ONBOARDING_DRAFT_KEY } from '@/lib/onboarding-draft';
 import { cn } from '@/lib/utils';
 import { USERNAME_MAX_LENGTH, isUsernameValidForChecking, validateUsername } from '@/lib/validation/username';
 import { ProfileHeader } from '@/app/components/profile/ProfileDocument';
@@ -66,8 +67,6 @@ const EMPTY_VALUES: Values = {
   portfolio_url: '',
 };
 
-const DRAFT_KEY = 'monolenz:onboarding-draft';
-
 interface Draft {
   values: Values;
   step: number;
@@ -77,7 +76,7 @@ interface Draft {
 function loadDraft(): Draft | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.sessionStorage.getItem(DRAFT_KEY);
+    const raw = window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Draft>;
     const values = { ...EMPTY_VALUES };
@@ -100,8 +99,8 @@ export function clearOnboardingDraft() {
 
 function saveDraft(draft: Draft | null) {
   try {
-    if (draft) window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    else window.sessionStorage.removeItem(DRAFT_KEY);
+    if (draft) window.sessionStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
+    else window.sessionStorage.removeItem(ONBOARDING_DRAFT_KEY);
   } catch {
     /* storage unavailable (private mode / quota) — progress just isn't kept */
   }

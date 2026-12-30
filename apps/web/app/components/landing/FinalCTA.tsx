@@ -1,43 +1,12 @@
-import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { SITE_HOST } from '@/lib/onboarding-draft';
+import { ClaimAddress } from './ClaimAddress';
 
 export default function FinalCTA() {
   return (
-    <section className='px-4 sm:px-6 pb-20 md:pb-28'>
-      <div className='relative mx-auto max-w-[1200px] overflow-hidden rounded-2xl border border-border bg-surface px-6 py-16 text-center sm:px-12 md:py-24'>
-        <div
-          aria-hidden
-          className='pointer-events-none absolute inset-0'
-          style={{
-            background:
-              'radial-gradient(50% 80% at 50% 100%, color-mix(in oklab, var(--accent-color) 20%, transparent), transparent 70%)',
-          }}
-        />
-        <div
-          aria-hidden
-          className='pointer-events-none absolute inset-0 opacity-60'
-          style={{
-            backgroundImage:
-              'linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px)',
-            backgroundSize: '28px 28px',
-            maskImage: 'radial-gradient(ellipse at 50% 100%, black 10%, transparent 70%)',
-          }}
-        />
-        <div className='relative'>
-          <h2 className='mx-auto max-w-2xl text-3xl sm:text-5xl font-semibold tracking-[-0.035em] leading-[1.05] text-balance'>
-            Your next opportunity starts with <span className='font-serif font-normal italic'>one link.</span>
-          </h2>
-          <p className='mx-auto mt-5 max-w-md text-fg-muted'>
-            Claim your username and publish your profile in minutes.
-          </p>
-          <Button size='lg' className='mt-8 px-6' asChild>
-            <Link href='/signup'>
-              Get started free
-              <ArrowRight className='size-4' />
-            </Link>
-          </Button>
-        </div>
+    <section className='border-t border-border-strong'>
+      <div className='mx-auto grid grid-cols-1 max-w-[1240px] items-end gap-x-16 gap-y-10 px-4 py-24 sm:px-6 md:py-32 lg:grid-cols-2'>
+        <h2 className='display max-w-[13ch] text-[clamp(2.75rem,1.6rem+4.4vw,5rem)]'>See if your name is free</h2>
+        <ClaimAddress host={SITE_HOST} />
       </div>
     </section>
   );

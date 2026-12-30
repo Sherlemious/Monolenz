@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { PASSWORD, call, createAccount, expect, signIn, test } from './fixtures';
+import { PASSWORD, call, createAccount, expect, signIn, test, unique } from './fixtures';
 
 const JOB = 'Babbage & Co is hiring a programmer who knows Mathematics, Docker and Python. '.repeat(5);
 
@@ -186,4 +186,44 @@ test('visitors see real prices, and links that do not work say so @mobile', asyn
   expect((await page.goto('/r/doesnotexist1234567'))?.status()).toBe(404);
   expect(await (await request.get('/robots.txt')).text()).toContain('Disallow: /dashboard');
   expect((await request.get('/sitemap.xml')).status()).toBe(200);
+});
+
+test('the landing page demo follows the chosen job, and the chosen address survives sign-up @mobile', async ({
+  page,
+  request,
+}) => {
+  const taken = await createAccount(request);
+  await page.goto('/');
+  const lead = page.getByText('Support Team Lead');
+  await expect(lead.locator('xpath=ancestor::*[@data-on][1]')).toHaveAttribute('data-on', 'false');
+  await page.getByText('Engineering manager', { exact: true }).first().click();
+  await expect(lead.locator('xpath=ancestor::*[@data-on][1]')).toHaveAttribute('data-on', 'true');
+  // The page hides sideways overflow, so look at what sticks out instead.
+  const outside = await page.evaluate(() =>
+    [...document.querySelectorAll('main *, header *, footer *')]
+      .filter((element) => element.getBoundingClientRect().right > window.innerWidth + 1)
+      .map((element) => element.outerHTML.slice(0, 80))
+  );
+  expect(outside).toEqual([]);
+
+  const address = page.getByLabel('Choose your page address').first();
+  const submit = page.getByRole('button', { name: 'Create my page' }).first();
+  await address.fill('ab');
+  await submit.click();
+  await expect(page.getByText(/at least 3 characters/)).toBeVisible();
+  await address.fill(taken.username);
+  await submit.click();
+  await expect(page.getByText(`${taken.username} is taken.`)).toBeVisible();
+
+  const username = unique('fresh');
+  await address.fill(username);
+  await submit.click();
+  await expect(page).toHaveURL(/\/signup/);
+  await expect(page.getByText(username)).toBeVisible();
+  await page.getByLabel('Email').fill(`${username}@example.com`);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign up' }).click();
+  await expect(page.getByLabel('Username')).toHaveValue(username);
+  await page.getByLabel('Your name').fill('Grace Hopper');
+  await expect(page.getByLabel('Username')).toHaveValue(username);
 });

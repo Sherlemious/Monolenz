@@ -1,10 +1,9 @@
 import { Plus } from 'lucide-react';
-import { SectionHeading } from './SectionHeading';
 
-const faqs = [
+const faqs = (aiAvailable: boolean) => [
   {
     q: 'What is Monolenz?',
-    a: 'A single place to keep your professional profile — work, education, skills, projects and more — and publish it as a live page at your own URL.',
+    a: 'A single place to keep your work history, from jobs and education to skills and projects. You turn it into a public page, resumes and cover letters, and keep track of where you applied.',
   },
   {
     q: 'How do I get a resume out of it?',
@@ -20,7 +19,9 @@ const faqs = [
   },
   {
     q: 'Do I have to type everything in again?',
-    a: 'No. Import a JSON Resume file, or upload a PDF or Word document where AI import is available. You check every entry before it is saved.',
+    a: aiAvailable
+      ? 'No. Upload the PDF or Word file you have, or a JSON Resume file. You check every entry before it is saved.'
+      : 'If your current tool exports JSON Resume, you can import that file and check every entry before it is saved. Otherwise yes, but only once.',
   },
   {
     q: 'Can I leave and take my data with me?',
@@ -32,23 +33,19 @@ const faqs = [
   },
 ];
 
-export default function FAQ() {
+export default function FAQ({ aiAvailable }: { aiAvailable: boolean }) {
   return (
-    <section id='faq' className='scroll-mt-20 border-t border-border'>
-      <div className='mx-auto grid max-w-[1200px] gap-12 px-4 sm:px-6 py-20 md:grid-cols-[1fr_1.4fr] md:py-28'>
-        <SectionHeading
-          eyebrow='FAQ'
-          title='Questions, answered.'
-          description='Anything else? Create a free account and look around — it takes under a minute.'
-        />
-        <div className='divide-y divide-border border-y border-border'>
-          {faqs.map((f) => (
+    <section id='faq' className='scroll-mt-16 border-t border-border-strong'>
+      <div className='mx-auto grid grid-cols-1 max-w-[1240px] gap-x-16 gap-y-10 px-4 py-24 sm:px-6 md:py-32 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'>
+        <h2 className='display max-w-[12ch] text-[clamp(2.25rem,1.5rem+2.8vw,3.75rem)]'>Questions people ask</h2>
+        <div className='divide-y divide-border-strong border-y border-border-strong'>
+          {faqs(aiAvailable).map((f) => (
             <details key={f.q} className='group py-5 [&_summary::-webkit-details-marker]:hidden'>
-              <summary className='flex cursor-pointer list-none items-center justify-between gap-4 text-left text-[15px] font-medium'>
+              <summary className='flex cursor-pointer list-none items-center justify-between gap-4 text-left text-lg font-medium'>
                 {f.q}
                 <Plus className='size-4 shrink-0 text-fg-muted transition-transform duration-200 group-open:rotate-45' />
               </summary>
-              <p className='mt-3 pr-8 text-sm leading-relaxed text-fg-muted'>{f.a}</p>
+              <p className='mt-3 pr-8 max-w-[65ch] leading-relaxed text-fg-muted'>{f.a}</p>
             </details>
           ))}
         </div>
